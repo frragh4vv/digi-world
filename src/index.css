@@ -943,3 +943,99 @@ body {
   .action-btn { width: 38px; height: 38px; font-size: 0.75rem; }
   .speaker-grille { display: none; }
 }
+
+/* ── Multi-map overworld (see MAPS in mapConfig.js) ─────────────────────── */
+.map-grid:not(.map-room) {
+  background-image: none;
+  background-color: #1d2a1a;
+}
+.map-grid.map-gym { background-color: #2b2433; }
+.map-grid.map-lab { background-color: #12161f; }
+
+.map-ground {
+  position: absolute;
+  z-index: 0;
+  background-repeat: repeat;
+  image-rendering: pixelated;
+  pointer-events: none;
+}
+.ground-path { box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.12); }
+
+/* White pitch markings: outline, halfway line, centre circle */
+.pitch-lines {
+  position: absolute;
+  z-index: 0;
+  border: 2px solid rgba(255, 255, 255, 0.8);
+  pointer-events: none;
+  background:
+    linear-gradient(rgba(255, 255, 255, 0.8), rgba(255, 255, 255, 0.8)) center / 2px 100% no-repeat;
+}
+.pitch-lines::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 22%;
+  aspect-ratio: 1;
+  transform: translate(-50%, -50%);
+  border: 2px solid rgba(255, 255, 255, 0.8);
+  border-radius: 50%;
+}
+
+/* Indoor maps: a one-tile wall ring around the room */
+.map-walls {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  background:
+    linear-gradient(#4a3a5c, #2c2238) top / 100% calc(100% / 15) no-repeat,
+    linear-gradient(#2c2238, #1c1524) bottom / 100% calc(100% / 15) no-repeat,
+    linear-gradient(90deg, #2c2238, #3a2d4a) left / calc(100% / 20) 100% no-repeat,
+    linear-gradient(90deg, #3a2d4a, #2c2238) right / calc(100% / 20) 100% no-repeat;
+}
+.map-gym .map-walls { filter: hue-rotate(-20deg); }
+.map-lab .map-walls { filter: hue-rotate(160deg) saturate(0.7); }
+
+.map-prop {
+  position: absolute;
+  object-fit: contain;
+  object-position: center bottom;
+  image-rendering: pixelated;
+  pointer-events: none;
+  user-select: none;
+}
+
+/* Door arrows on each door's standing tile */
+.door-marker {
+  position: absolute;
+  z-index: 3;
+  transform: translate(-50%, -50%);
+  font-size: clamp(9px, 1.6vw, 15px);
+  color: #ffd166;
+  text-shadow: 0 0 6px rgba(255, 209, 102, 0.9), 0 1px 0 #000;
+  pointer-events: none;
+  animation: door-blink 1s ease-in-out infinite;
+}
+.door-marker.active { color: #fff; }
+@keyframes door-blink {
+  0%, 100% { opacity: 0.6; }
+  50% { opacity: 1; }
+}
+
+/* Fade to black between maps */
+.map-fade {
+  position: absolute;
+  inset: 0;
+  z-index: 400;
+  background: #000;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.25s ease;
+}
+.map-fade.on { opacity: 1; }
+
+@media (prefers-reduced-motion: reduce) {
+  .door-marker { animation: none; }
+  .map-fade { transition: none; }
+}

@@ -7,8 +7,14 @@ import {
   MAP_COLS, 
   MAP_ROWS, 
   isTileSolid,
+  isRoomTileSolid,
   getTileType,
-  getFurnitureDialogue
+  getFurnitureDialogue,
+  MAPS,
+  setActiveMap,
+  getWarpAt,
+  tileUrl,
+  propUrl
 } from '../mapConfig';
 
 // ── Raghav NPC "mini-AI" ────────────────────────────────────────────────────
@@ -28,7 +34,7 @@ const RAGHAV_STATIONS = [
 // just-after-start through goal, or null if unreachable.
 function findPath(start, goal) {
   const k = (c, r) => `${c},${r}`;
-  if (isTileSolid(goal.col, goal.row) || isTileSolid(start.col, start.row)) return null;
+  if (isRoomTileSolid(goal.col, goal.row) || isRoomTileSolid(start.col, start.row)) return null;
   const came = new Map([[k(start.col, start.row), null]]);
   const queue = [start];
   const dirs = [[1, 0], [-1, 0], [0, 1], [0, -1]];
@@ -39,7 +45,7 @@ function findPath(start, goal) {
     for (const [dc, dr] of dirs) {
       const nc = cur.col + dc, nr = cur.row + dr;
       if (nc < 0 || nr < 0 || nc >= MAP_COLS || nr >= MAP_ROWS) continue;
-      if (isTileSolid(nc, nr)) continue;
+      if (isRoomTileSolid(nc, nr)) continue;
       const key = k(nc, nr);
       if (came.has(key)) continue;
       came.set(key, cur);
@@ -312,6 +318,62 @@ const ROOM_SECTIONS = [
   { id: 'manga', name: 'MANGA & RETRO LOUNGE', icon: '📚', inZone: (c, r) => c >= 13 && c <= 18 && r >= 1 && r <= 4 }
 ];
 
+// Ground tiles, props and spot rings for a map from MAPS (not the bedroom,
+// which is one painted background image)
+function MapLayers({ map, nearId }) {
+  const pct = (v, total) => `${(v / total) * 100}%`;
+  return (
+    <>
+      {map.ground.map((g, i) => (
+        <div
+          key={`ground-${i}`}
+          className={`map-ground ground-${g.tile}`}
+          style={{
+            left: pct(g.col, MAP_COLS), top: pct(g.row, MAP_ROWS),
+            width: pct(g.w, MAP_COLS), height: pct(g.h, MAP_ROWS),
+            backgroundImage: `url('${tileUrl(g.tile)}')`,
+            // one texture repeat covers 2x2 tiles
+            backgroundSize: `${200 / g.w}% ${200 / g.h}%`
+          }}
+        />
+      ))}
+      {map.pitchLines && (
+        <div
+          className="pitch-lines"
+          style={{
+            left: pct(map.pitchLines.col, MAP_COLS), top: pct(map.pitchLines.row, MAP_ROWS),
+            width: pct(map.pitchLines.w, MAP_COLS), height: pct(map.pitchLines.h, MAP_ROWS)
+          }}
+        />
+      )}
+      {map.indoor && <div className="map-walls" />}
+      {map.props.filter(p => p.img).map((p, i) => (
+        <img
+          key={`prop-${i}`}
+          src={propUrl(p.img)}
+          alt=""
+          className="map-prop"
+          draggable={false}
+          onError={e => { e.currentTarget.style.visibility = 'hidden'; }}
+          style={{
+            left: pct(p.col, MAP_COLS), top: pct(p.row, MAP_ROWS),
+            width: pct(p.w, MAP_COLS), height: pct(p.h, MAP_ROWS),
+            zIndex: 2 + (p.row + p.h) * 10
+          }}
+        />
+      ))}
+      {map.spots.map(s => (
+        <div
+          key={`spot-${s.id}`}
+          className={`activity-marker${nearId === s.id ? ' active' : ''}`}
+          style={{ left: pct(s.col + 0.5, MAP_COLS), top: pct(s.row + 0.5, MAP_ROWS) }}
+          aria-hidden="true"
+        />
+      ))}
+    </>
+  );
+}
+
 export default function InteractiveAvatar() {
   const {
     playerName, setPlayerName,
@@ -552,6 +614,12 @@ export default function InteractiveAvatar() {
   const isAudioEnabledRef = useRef(false);
   const nearObjectRef = useRef(null);
   const directionRef = useRef('down');
+  // Which map the player is on (see MAPS in mapConfig) and the door fade
+  const [mapId, setMapId] = useState('room');
+  const mapIdRef = useRef('room');
+  const [isWarping, setIsWarping] = useState(false);
+  const warpingRef = useRef(false);
+  const loreIdxRef = useRef({});
   const stepAccumulator = useRef(0);
   const energyLevelRef = useRef(100);
 
@@ -1053,6 +1121,7 @@ export default function InteractiveAvatar() {
 
   // Proximity triggers and Raghav NPC AI
   const checkProximity = (col, row) => {
+    if (mapIdRef.current !== 'room') { checkMapProximity(col, row); return; }
     let foundNearby = null;
     // Strictly standing on target per user request ("make it so that when standing on target only then it shows the popup")
     let minDistance = 0.65;
@@ -1107,6 +1176,9 @@ export default function InteractiveAvatar() {
       minDistance = rDist;
     }
 
+    // 🚪 Door to the outside
+    if (!foundNearby) foundNearby = warpSpotAt(col, row);
+
     if (foundNearby) {
       if (nearObjectRef.current?.id !== foundNearby.id) {
         setDialogueText(foundNearby.dialogue);
@@ -1142,6 +1214,67 @@ export default function InteractiveAvatar() {
         }
       }
     }
+  };
+
+  // A door's standing tile acts like an activity spot: A/E walks through it
+  const warpSpotAt = (col, row) => {
+    const warp = getWarpAt(Math.floor(col), Math.floor(row));
+    if (!warp) return null;
+    const dest = MAPS[warp.to];
+    return {
+      id: `warp:${warp.to}`,
+      warp,
+      title: dest.name,
+      symbol: '🚪',
+      dialogue: `🚪 ${warp.label}: walk ${warp.dir} or press A to go to ${dest.name}.`,
+      inspectPrompt: warp.label,
+    };
+  };
+
+  // Proximity on the maps outside the bedroom: stand on a spot's tile
+  const checkMapProximity = (col, row) => {
+    const map = MAPS[mapIdRef.current];
+    const c = Math.floor(col), r = Math.floor(row);
+    const spot = map.spots.find(s => s.col === c && s.row === r) || warpSpotAt(col, row);
+    if (spot) {
+      if (nearObjectRef.current?.id !== spot.id) {
+        setDialogueText(spot.dialogue);
+        nearObjectRef.current = spot;
+        setNearObject(spot);
+      }
+    } else if (nearObjectRef.current !== null) {
+      setDialogueText(`${map.icon} ${map.name}: walk around and press A on anything that glows.`);
+      nearObjectRef.current = null;
+      setNearObject(null);
+    }
+  };
+
+  // Walk through a door: fade out, swap the map, place the player, fade in
+  const doWarp = (warp) => {
+    if (warpingRef.current) return;
+    warpingRef.current = true;
+    setIsWarping(true);
+    if (isAudioEnabledRef.current) playSound('chime');
+    clickTarget.current = null;
+    keysPressed.current = {};
+    setTimeout(() => {
+      const dest = MAPS[warp.to];
+      setActiveMap(warp.to);
+      mapIdRef.current = warp.to;
+      setMapId(warp.to);
+      playerCoords.current = { col: warp.toCol + 0.5, row: warp.toRow + 0.5 };
+      setPlayerPos({ ...playerCoords.current });
+      directionRef.current = warp.toDir;
+      setDirection(warp.toDir);
+      nearObjectRef.current = null;
+      setNearObject(null);
+      currentSectionIdRef.current = null;
+      setDialogueText(`${dest.icon} ${dest.name}`);
+      setActiveSectionBanner({ id: `map-${warp.to}`, name: dest.name, icon: dest.icon });
+      if (sectionBannerTimerRef.current) clearTimeout(sectionBannerTimerRef.current);
+      sectionBannerTimerRef.current = setTimeout(() => setActiveSectionBanner(null), 3000);
+      setTimeout(() => { setIsWarping(false); warpingRef.current = false; }, 250);
+    }, 250);
   };
 
   const isModalOpen = !gameStarted || isPaused || showFullscreenSoccer || showFullscreenBiking || showTravelDiary || showCarousel || showVisitorGallery || showKitchen || showTrivia || showMangaLounge || showGuestbookSubmit || showClimbingQTE || showTacticalBlueprints || showPCProjects || Boolean(activeGameStation) || Boolean(selectedGalleryProfile) || Boolean(selectedVisitorReview) || Boolean(activeItemId);
@@ -1310,7 +1443,30 @@ export default function InteractiveAvatar() {
       // Interact inspect (Intercept Bike, Soccer Net, Arcade Cabinet for choice selections)
       if (keysPressed.current['e'] || keysPressed.current[' ']) {
         if (nearObjectRef.current) {
-          const type = nearObjectRef.current.id;
+          const near = nearObjectRef.current;
+          const type = near.action || near.id;
+
+          if (near.warp) {
+            doWarp(near.warp);
+            keysPressed.current['e'] = false;
+            keysPressed.current[' '] = false;
+          }
+          else if (near.lore) {
+            // Lore spots: each press shows the next line, then loops
+            const i = loreIdxRef.current[near.id] || 0;
+            setDialogueText(near.lore[i % near.lore.length]);
+            loreIdxRef.current[near.id] = i + 1;
+            if (isAudioEnabledRef.current) playSound('chime');
+            keysPressed.current['e'] = false;
+            keysPressed.current[' '] = false;
+          }
+          else if (type.startsWith('project:')) {
+            setShowPCProjects(true);
+            selectPcProject(type.slice('project:'.length));
+            keysPressed.current['e'] = false;
+            keysPressed.current[' '] = false;
+          }
+          else
           
           if (type === 'bike') {
             setActiveGameStation('bike');
@@ -1516,8 +1672,18 @@ export default function InteractiveAvatar() {
 
         setPlayerPos({ col: playerCoords.current.col, row: playerCoords.current.row });
         checkProximity(playerCoords.current.col, playerCoords.current.row);
+
+        // 🚪 Doors: walking toward the door from its standing tile goes through
+        const warp = getWarpAt(Math.floor(playerCoords.current.col), Math.floor(playerCoords.current.row));
+        if (warp && newDir === warp.dir && !clickTarget.current) doWarp(warp);
       } else {
         setFrame(0);
+      }
+
+      // The ball and food pickups only exist in the bedroom
+      if (mapIdRef.current !== 'room') {
+        animId = requestAnimationFrame(gameLoop);
+        return;
       }
 
       // --- ⚽ DYNAMIC OVERWORLD LOBBY SOCCER BALL PHYSICS WITH MOMENTUM & FRICTION ---
@@ -2857,7 +3023,7 @@ export default function InteractiveAvatar() {
 
       {/* Grid Canvas */}
       <div 
-        className="map-grid"
+        className={`map-grid map-${mapId}`}
         style={{
           gridTemplateColumns: `repeat(${MAP_COLS}, 1fr)`,
           gridTemplateRows: `repeat(${MAP_ROWS}, 1fr)`
@@ -2893,9 +3059,27 @@ export default function InteractiveAvatar() {
           </div>
         )}
 
+        {/* Maps outside the bedroom: tiled ground, props, spot rings */}
+        {mapId !== 'room' && (
+          <MapLayers map={MAPS[mapId]} nearId={nearObject?.id} />
+        )}
+
+        {/* Door arrows on every map */}
+        {MAPS[mapId].warps.map(w => (
+          <div
+            key={`door-${w.col}-${w.row}`}
+            className={`door-marker door-${w.dir}${nearObject?.id === `warp:${w.to}` ? ' active' : ''}`}
+            style={{
+              left: `${((w.col + 0.5) / MAP_COLS) * 100}%`,
+              top: `${((w.row + 0.5) / MAP_ROWS) * 100}%`
+            }}
+            aria-hidden="true"
+          >{w.dir === 'up' ? '▲' : w.dir === 'down' ? '▼' : w.dir === 'left' ? '◀' : '▶'}</div>
+        ))}
+
         {/* Glowing floor rings on each activity spot — interactions only trigger
             when standing on one, so visitors need to see where they are */}
-        {ACTIVITY_TARGETS.map(item => (
+        {mapId === 'room' && ACTIVITY_TARGETS.map(item => (
           <div
             key={`marker-${item.id}`}
             className={`activity-marker${nearObject?.id === item.id ? ' active' : ''}`}
@@ -2962,6 +3146,7 @@ export default function InteractiveAvatar() {
           );
         })}
 
+        {mapId === 'room' && (<>
         {/* Raghav's Cyber Diner counter food pickups */}
         {dinerFoods.map((food, idx) => (
           <div 
@@ -3065,6 +3250,11 @@ export default function InteractiveAvatar() {
 
 
 
+        </>)}
+
+        {/* Door fade to black */}
+        <div className={`map-fade${isWarping ? ' on' : ''}`} aria-hidden="true" />
+
         {/* Custom Player Avatar Sprite — increased by 15% to 52px x 52px */}
         <div
           className="room-player"
@@ -3152,7 +3342,7 @@ export default function InteractiveAvatar() {
           phones can shrink the scroll's wide decorative margins */}
       <div className="dialogue-parchment">
         <span className="pixel-header dialogue-title">
-          {nearObject ? `${nearObject.symbol} ${nearObject.title.toUpperCase()} -` : `⛺ COZY SPACE -`}
+          {nearObject ? `${nearObject.symbol} ${nearObject.title.toUpperCase()} -` : mapId === 'room' ? `⛺ COZY SPACE -` : `${MAPS[mapId].icon} ${MAPS[mapId].name} -`}
         </span>
         <p className="pixel-text typing-cursor dialogue-text">
           {displayedText}
