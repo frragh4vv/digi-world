@@ -1,83 +1,69 @@
-# Art prompts: room + town, day and night
+# Art prompts: one object per image
 
-Paste these into Gemini one at a time. **Attach `public/room-overworld.webp` to every prompt** as the style reference.
+Full-scene edits came out soft (1024 px) and misplaced, so the room keeps its original painting. I erase the old corners in code and place each new object on top as its own sprite. The town is built the same way: a simple ground image plus sprites.
 
-## Rules for every image
+## How to generate
 
-- Size: **1376 × 768 px** (the same as `room-overworld.webp`). Ask Gemini to "keep exactly 1376x768".
-- Same art style as the attached room: polished 16-bit pixel art, a top-down 3/4 view, warm wood tones, soft lighting, crisp outlines.
-- No text, no logos, no club crests, no real people's faces, no watermark.
-- Make the **night** version by editing the **day** image you already made, never from scratch. Only the lighting may change. If anything moves, the walls and spots won't line up in the game.
-- Save each image as WebP (PNG is fine too; I'll convert it) using the exact filename given. Put it in `public/`.
+1. **Attach `public/room-overworld.webp` to every prompt** as the style reference.
+2. Start each prompt with the **STYLE** block below, then add the object line.
+3. Generate **one object per image**, square, as large as Gemini allows.
+4. Save each as PNG with the exact filename, put it in a folder `public/sprites-new/`, and tell me. I remove the magenta background, trim and size each sprite.
 
-The game lays a 20 × 15 grid over each image, so one grid cell is about 69 × 51 px. Where things go matters. Keep the positions below.
-
----
-
-## 1. Room, day: `room-day.webp`
-
-**Attach:** `public/room-overworld.webp`
+**STYLE** (paste at the start of every sprite prompt):
 
 ```
-Edit the attached pixel-art bedroom. Keep the canvas exactly 1376x768, the same camera angle, the same art style, and keep EVERYTHING in the top two thirds unchanged: the bed, kitchen and fridge, portrait wall, bookshelves, desk with three monitors and chair, rug, anime lounge with beanbags, sofa and side table.
-
-Change only these areas:
-
-1. Left wall strip (the climbing holds along the far left edge): replace the climbing holds with a plain wall with a few small framed photos and a tall plant at the bottom.
-
-2. Bottom-left corner (the green campsite with tents, sleeping bags and campfire): turn it into a cosy CRAFT + CREATOR corner on a soft round rug: a wicker basket overflowing with colourful yarn balls and crochet hooks, a half-finished crocheted scarf draped over a small stool, a ring light on a tripod with a phone mounted on it, and a small desk with a camera.
-
-3. Bottom-middle (the grey garage with the red motorcycle, tool chest and tyres): turn it into a MUSIC corner: a record player on a low wooden cabinet, a shelf of vinyl records, an acoustic guitar on a stand, two small speakers, a pair of headphones, and warm fairy lights on the wall above.
-
-4. Bottom-right (the green football turf with the goal and net): turn it into a GAMING corner: a big TV on a low stand with a game console, two controllers, a phone on a charging stand, a gaming chair and a beanbag, an LED strip glowing behind the TV, and a small poster of a generic football video game (no logos, no text).
-
-5. Add a small round PINK PLUSH TOY of an original cute cat-like creature with big blue eyes and a long thin tail, sitting on top of the anime lounge bookshelf (top-right area).
-
-6. Add a wooden DOOR in the bottom wall, centred horizontally between the craft corner and the music corner (around x = 480 to 550 px), with a small doormat in front of it inside the room.
-
-Keep the floor wood, lighting and colours consistent with the rest of the room. No text, no logos.
-```
-
-## 2. Room, night: `room-night.webp`
-
-**Attach:** your `room-day.webp`
-
-```
-Edit the attached pixel-art bedroom image. Keep the canvas exactly 1376x768 and keep every object, wall and piece of furniture in exactly the same position and shape. Change only the lighting to late night: deep blue moonlit ambience over the whole room, the three monitors glowing cyan, the TV LED strip glowing purple, the fairy lights in the music corner glowing warm, the ring light switched off, the kitchen dark, a warm desk lamp pool of light near the desk, and a few soft light rays. Same pixel-art style. No text.
+A single object as a pixel-art game sprite, in exactly the same art style as the attached cozy bedroom image: polished 16-bit pixel art, the same top-down 3/4 camera angle as the furniture in that room, the same warm palette, soft lighting from the top-left, crisp dark outlines. The object is centered, alone, on a plain flat solid magenta background (#FF00FF) with no shadow on the background, no floor, no scenery, no text, no logos, no watermark. The object:
 ```
 
 ---
 
-## 3. Town, day: `town-day.webp`
+## Room sprites (13)
 
-**Attach:** `public/room-overworld.webp` (for style only)
+| File | Object line (paste after STYLE) |
+|---|---|
+| `round-rug.png` | a round cream knitted rug, seen from above, soft texture |
+| `yarn-basket.png` | a wicker basket overflowing with colourful balls of yarn and two crochet hooks |
+| `crochet-stool.png` | a small wooden stool with a half-finished striped crocheted scarf draped over it, a yarn ball on the floor next to it |
+| `ring-light.png` | a ring light on a tall tripod with a smartphone mounted in the middle of the ring, the ring glowing softly |
+| `camera-table.png` | a small wooden side table with a camera and a spare lens on top |
+| `record-cabinet.png` | a low wooden cabinet with a turntable record player on top and a pair of headphones beside it |
+| `vinyl-shelf.png` | a small wooden shelf packed with vinyl records |
+| `guitar-stand.png` | an acoustic guitar standing upright on a guitar stand |
+| `speaker.png` | one small wooden bookshelf speaker |
+| `tv-console.png` | a wide TV on a low media console, a game console and two controllers on the console, a soft purple LED glow behind the TV, the TV screen dark |
+| `gaming-chair.png` | a black gaming chair seen from behind, facing up toward a TV |
+| `pink-plush.png` | a small round pink plush toy of an original cute cat-like creature with big blue eyes and a long thin tail |
+| `doormat.png` | a small woven doormat, seen from above |
+
+## Town sprites (14)
+
+| File | Object line (paste after STYLE) |
+|---|---|
+| `house-front.png` | the front of a cosy two-storey Indian house, seen from the front and slightly above, a wooden front door at the bottom centre, warm windows, a potted plant by the door |
+| `chai-stall.png` | a small street chai and snacks stall with a striped awning, a counter with kettles and glasses, three plastic stools in front |
+| `quest-board.png` | a wooden notice board on two posts with a few pinned papers (no readable text) |
+| `mailbox.png` | a red post box on a short pole |
+| `pullup-bars.png` | an outdoor calisthenics pull-up bar frame, metal, on a small rubber mat |
+| `parallel-bars.png` | outdoor parallel dip bars, metal, on a small rubber mat |
+| `boulder.png` | a large climbing boulder with colourful climbing holds and a crash pad at its base |
+| `rooftop-bench.png` | a wooden two-seater bench with string lights above it on two poles |
+| `goal.png` | a small white football goal with a net, seen from the front and slightly above |
+| `street-lamp.png` | an old-fashioned street lamp, lamp lit warm |
+| `tree.png` | a round leafy green tree |
+| `bush.png` | a small round green bush with a few flowers |
+| `flowers.png` | a small patch of colourful flowers |
+| `fence.png` | one short section of a low wooden fence |
+
+## Town ground (1 image, not a sprite)
+
+`town-ground.png`. Use the STYLE block **without** the "single object" and magenta parts:
 
 ```
-Create a top-down 3/4 view pixel-art TOWN map in exactly the same art style, palette quality, outline weight and lighting as the attached bedroom image. Canvas exactly 1376x768. Sunny late afternoon, an Indian neighbourhood feel: warm, cosy and lived-in. No text, no logos, no people.
-
-Layout (positions matter):
-- Whole map bordered by trees and low walls so it reads as a closed area.
-- TOP-LEFT: the front of a cosy two-storey house with a wooden front door at the bottom centre of the house, a potted plant, and a red motorcycle parked beside the door.
-- TOP-MIDDLE: a small rooftop terrace reachable by an outside staircase, with one wooden bench with space for two, string lights, and a few potted plants.
-- TOP-RIGHT and RIGHT HALF: a small neighbourhood football pitch with white lines, two small goals, a low fence and one bench beside it. Red and dark blue bunting along the fence (no crests, no logos).
-- CENTRE: a street-food / chai stall with a striped awning, a counter with kettles, and plastic stools around it, where friends would hang out.
-- CENTRE-LEFT: a wooden quest notice board on two posts with a few pinned papers (no readable text), and a red mailbox next to it.
-- BOTTOM-LEFT: an outdoor calisthenics park on rubber flooring: pull-up bars, parallel bars and monkey bars, plus one large climbing boulder with coloured holds and a crash pad.
-- BOTTOM-MIDDLE: a paved path entrance leading off the map.
-- Paths of warm stone connecting all areas; grass, flowers and a couple of street lamps.
-Same pixel-art style as the attached room. No text, no logos, no people.
-```
-
-## 4. Town, night: `town-night.webp`
-
-**Attach:** your `town-day.webp`
-
-```
-Edit the attached pixel-art town image. Keep the canvas exactly 1376x768 and keep every building, path, tree and object in exactly the same position and shape. Change only the lighting to a calm night: dark blue sky tint over the whole map, street lamps glowing warm with soft pools of light, the rooftop string lights glowing, the house windows lit warm yellow, the chai stall shut with its awning down and one small lantern on, the football pitch dark with faint lines, and a few stars and fireflies. Quiet and a little lonely, but cosy. Same pixel-art style. No text.
+A top-down pixel-art ground map in exactly the same art style and warm palette as the attached cozy bedroom image. Wide landscape image, 16:9. Only ground, nothing standing on it: soft green grass everywhere; a warm stone path running left to right across the upper middle; a second stone path going down from it in the middle to the bottom edge; on the right half, a small football pitch drawn on the grass with white lines and a centre circle; in the bottom-left, a rectangle of dark rubber flooring for an outdoor gym. No buildings, no trees, no objects, no people, no text.
 ```
 
 ---
 
-## After generating
+## Night
 
-Drop the files in `public/` with the names above, then tell me. I'll convert them, map the walls and spots on the new images, and switch day and night based on the visitor's local time (night from 7 pm to 6 am).
+No night images are needed. Night (7 pm to 6 am, visitor's clock) is a lighting overlay in code, so day and night always match.
