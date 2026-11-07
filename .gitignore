@@ -25,3 +25,7 @@ dist-ssr
 .claude/
 
 .handoff/
+
+# status bot (Cloudflare Worker) local state and secrets
+bot/.wrangler/
+bot/.dev.vars

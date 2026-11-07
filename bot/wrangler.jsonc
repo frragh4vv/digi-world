@@ -1,0 +1,24 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "digi-status",
+  "main": "src/index.js",
+  "compatibility_date": "2026-10-01",
+
+  // Current status + now-playing song live in one KV namespace.
+  // Create it with: npx wrangler kv namespace create STATUS
+  // then paste the printed id below.
+  "kv_namespaces": [
+    { "binding": "STATUS", "id": "PASTE_KV_NAMESPACE_ID_HERE" }
+  ],
+
+  "observability": { "enabled": true },
+
+  // Plain vars. Secrets (TELEGRAM_BOT_TOKEN, WEBHOOK_SECRET) go in
+  // `npx wrangler secret put <NAME>` instead.
+  "vars": {
+    // Your numeric Telegram user id: only this account can change the status.
+    "OWNER_ID": "PASTE_YOUR_TELEGRAM_USER_ID",
+    // Site origins allowed to read /api/status (comma-separated).
+    "ALLOWED_ORIGINS": "http://localhost:5199"
+  }
+}

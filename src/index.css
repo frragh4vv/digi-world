@@ -1038,4 +1038,75 @@ body {
 @media (prefers-reduced-motion: reduce) {
   .door-marker { animation: none; }
   .map-fade { transition: none; }
+  .live-dot { animation: none; }
+}
+
+/* ── Night (7 pm – 6 am, visitor's clock) ───────────────────────────────── */
+/* Painted night art when it exists, otherwise a blue tint over the map */
+.map-room.has-night-art { background-image: url('/room-night.webp'); }
+.map-town.has-night-art { background-image: url('/town-night.webp'); }
+.map-grid.is-night:not(.has-night-art)::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 250;
+  pointer-events: none;
+  background: radial-gradient(ellipse at 50% 40%, rgba(40, 60, 140, 0.25), rgba(10, 14, 50, 0.55));
+  mix-blend-mode: multiply;
+}
+
+/* ── Live status pill (set from Telegram, see bot/) ─────────────────────── */
+.live-status {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  z-index: 260;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  max-width: 60%;
+  pointer-events: none;
+}
+.live-status-line {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  align-self: flex-start;
+  max-width: 100%;
+  padding: 4px 10px;
+  border-radius: 12px;
+  background: rgba(10, 10, 16, 0.88);
+  border: 1px solid rgba(0, 255, 255, 0.5);
+  color: #fff;
+  font-family: 'Press Start 2P', monospace;
+  font-size: 0.55rem;
+  line-height: 1.5;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.live-ago { color: rgba(255, 255, 255, 0.55); }
+.live-song {
+  border-color: rgba(255, 0, 127, 0.55);
+  color: #ffd1e8;
+  text-decoration: none;
+  pointer-events: auto;
+}
+.live-song:hover, .live-song:focus-visible { border-color: #ff007f; color: #fff; }
+.live-dot {
+  width: 7px;
+  height: 7px;
+  flex: none;
+  border-radius: 50%;
+  background: #39ff7a;
+  box-shadow: 0 0 6px #39ff7a;
+  animation: live-pulse 1.4s ease-in-out infinite;
+}
+@keyframes live-pulse {
+  0%, 100% { opacity: 0.45; }
+  50% { opacity: 1; }
+}
+@media (max-width: 600px) {
+  .live-status { max-width: 80%; top: 4px; left: 4px; }
+  .live-status-line { font-size: 0.45rem; padding: 3px 7px; }
 }

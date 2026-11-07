@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import Sprite from './Sprite';
 import PixelProp from './PixelProp';
 import { useGameState } from './GameStateContext';
+import { useLiveStatus, useIsNight, timeAgo } from './useLiveStatus';
 import { 
   MAP_COLS, 
   MAP_ROWS, 
@@ -618,6 +619,21 @@ export default function InteractiveAvatar() {
   const [mapId, setMapId] = useState('room');
   const mapIdRef = useRef('room');
   const [isWarping, setIsWarping] = useState(false);
+  // Live status from Telegram (bot/) and day/night by the visitor's clock
+  const { status: liveStatus, song: liveSong } = useLiveStatus();
+  const isNight = useIsNight();
+  const raghavAway = liveStatus?.place === 'away';
+  const liveStatusRef = useRef(null);
+  liveStatusRef.current = liveStatus;
+  // Painted night art, used when the file exists (see ART_PROMPTS.md)
+  const [nightArt, setNightArt] = useState({});
+  useEffect(() => {
+    ['room', 'town'].forEach(id => {
+      const img = new Image();
+      img.onload = () => setNightArt(prev => ({ ...prev, [id]: true }));
+      img.src = `/${id}-night.webp`;
+    });
+  }, []);
   const warpingRef = useRef(false);
   const loreIdxRef = useRef({});
   const stepAccumulator = useRef(0);
@@ -1165,12 +1181,15 @@ export default function InteractiveAvatar() {
     // Inspect the roaming developer himself (standing adjacent/touching Raghav)
     const rp = raghavBrain.current.pos;
     const rDist = Math.hypot(rp.col - col, rp.row - row);
-    if (rDist <= 0.85 && rDist < minDistance) {
+    const ls = liveStatusRef.current;
+    if (ls?.place !== 'away' && rDist <= 0.85 && rDist < minDistance) {
       foundNearby = {
         id: 'profile',
         title: 'Raghav · The Developer',
         symbol: '🧑‍💻',
-        dialogue: "🧑‍💻 [Raghav]: Oh hey — you caught me! Press E to inspect the developer (stats, story & projects).",
+        dialogue: ls
+          ? `🧑‍💻 [Raghav]: Oh hey! Right now: ${ls.emoji} ${ls.text}${ls.detail ? ` (${ls.detail})` : ''}. Press E to inspect the developer.`
+          : "🧑‍💻 [Raghav]: Oh hey — you caught me! Press E to inspect the developer (stats, story & projects).",
         inspectPrompt: 'INSPECT DEVELOPER'
       };
       minDistance = rDist;
@@ -3023,7 +3042,7 @@ export default function InteractiveAvatar() {
 
       {/* Grid Canvas */}
       <div 
-        className={`map-grid map-${mapId}`}
+        className={`map-grid map-${mapId}${isNight ? ' is-night' : ''}${isNight && nightArt[mapId] ? ' has-night-art' : ''}`}
         style={{
           gridTemplateColumns: `repeat(${MAP_COLS}, 1fr)`,
           gridTemplateRows: `repeat(${MAP_ROWS}, 1fr)`
@@ -3211,7 +3230,8 @@ export default function InteractiveAvatar() {
             top: `${(raghavPos.row / MAP_ROWS) * 100}%`,
             transform: 'translate(-50%, -60%)',
             zIndex: Math.floor(raghavPos.row * 10) + 5,
-            display: 'flex',
+            // hidden while the live status says he's travelling
+            display: raghavAway ? 'none' : 'flex',
             alignItems: 'flex-end',
             justifyContent: 'center',
             width: '37px',
@@ -3251,6 +3271,24 @@ export default function InteractiveAvatar() {
 
 
         </>)}
+
+        {/* 📍 Live status pill (set from Telegram) */}
+        {(liveStatus || liveSong) && (
+          <div className="live-status" role="status">
+            {liveStatus && (
+              <span className="live-status-line">
+                <span className="live-dot" aria-hidden="true" />
+                RIGHT NOW: {liveStatus.emoji} {liveStatus.text}{liveStatus.detail ? ` · ${liveStatus.detail}` : ''}
+                <span className="live-ago"> · {timeAgo(liveStatus.since)}</span>
+              </span>
+            )}
+            {liveSong && (
+              liveSong.url
+                ? <a className="live-status-line live-song" href={liveSong.url} target="_blank" rel="noopener noreferrer">🎵 {liveSong.title}</a>
+                : <span className="live-status-line live-song">🎵 {liveSong.title}</span>
+            )}
+          </div>
+        )}
 
         {/* Door fade to black */}
         <div className={`map-fade${isWarping ? ' on' : ''}`} aria-hidden="true" />
