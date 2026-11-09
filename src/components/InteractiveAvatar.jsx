@@ -14,6 +14,7 @@ import {
   MAPS,
   setActiveMap,
   getWarpAt,
+  getZoneAt,
   tileUrl,
   propUrl
 } from '../mapConfig';
@@ -22,20 +23,26 @@ import {
 // Walkable standing tiles next to each activity, the way Raghav should face once
 // there, and what he "thinks"/does. He wanders between these, acting out his life.
 const RAGHAV_STATIONS = [
-  { col: 9,  row: 6,  dir: 'up',    thought: '⌨️ shipping code…' },
-  { col: 2,  row: 6,  dir: 'left',  thought: '🧗 sending a V5!' },
-  { col: 7,  row: 2,  dir: 'up',    thought: '🍳 cooking street eats' },
-  { col: 15, row: 11, dir: 'right', thought: '⚽ top-corner finish!' },
-  { col: 9,  row: 12, dir: 'up',    thought: '🏍️ tuning the motorcycle' },
-  { col: 14, row: 2,  dir: 'up',    thought: '📚 re-reading HxH' },
-  { col: 4,  row: 10, dir: 'down',  thought: '🗺️ planning a trek' },
+  { col: 12, row: 7,  dir: 'left',  thought: '⌨️ shipping code…' },
+  { col: 10, row: 5,  dir: 'up',    thought: '🍳 cooking street eats' },
+  { col: 4,  row: 5,  dir: 'up',    thought: '🎵 vibing to vinyl' },
+  { col: 13, row: 5,  dir: 'up',    thought: '📚 re-reading HxH' },
+  { col: 14, row: 9,  dir: 'right', thought: '🎮 one more FIFA match' },
+  { col: 4,  row: 10, dir: 'up',    thought: '🎬 filming a reel' },
+  { col: 3,  row: 11, dir: 'down',  thought: '🧶 crochet attempt #2' },
+  { col: 7,  row: 11, dir: 'right', thought: '😴 power nap' },
 ];
+
+const PLACE_STATION = {
+  'room-desk': 0, 'room-kitchen': 1, 'room-music': 2, 'room-lounge': 3,
+  'room-gaming': 4, 'room-craft': 5, 'room-bed': 7,
+};
 
 // Breadth-first path over walkable tiles. Returns the list of step cells from
 // just-after-start through goal, or null if unreachable.
-function findPath(start, goal) {
+function findPath(start, goal, isSolid = isRoomTileSolid) {
   const k = (c, r) => `${c},${r}`;
-  if (isRoomTileSolid(goal.col, goal.row) || isRoomTileSolid(start.col, start.row)) return null;
+  if (isSolid(goal.col, goal.row) || isSolid(start.col, start.row)) return null;
   const came = new Map([[k(start.col, start.row), null]]);
   const queue = [start];
   const dirs = [[1, 0], [-1, 0], [0, 1], [0, -1]];
@@ -46,7 +53,7 @@ function findPath(start, goal) {
     for (const [dc, dr] of dirs) {
       const nc = cur.col + dc, nr = cur.row + dr;
       if (nc < 0 || nr < 0 || nc >= MAP_COLS || nr >= MAP_ROWS) continue;
-      if (isRoomTileSolid(nc, nr)) continue;
+      if (isSolid(nc, nr)) continue;
       const key = k(nc, nr);
       if (came.has(key)) continue;
       came.set(key, cur);
@@ -295,30 +302,6 @@ const playSound = (type, force = false) => {
   }
 };
 
-// Exact standing targets for interactables (only triggers when standing directly on target)
-const ACTIVITY_TARGETS = [
-  { id: 'bouldering', target: { col: 2.5, row: 7.5 }, title: 'Bouldering & Hangboard Wall', dialogue: "🧗 [Bouldering & Hangboard]: Technical climbing slab & grip conditioning board. Press E or Action [A] to view stats & climb!", inspectPrompt: 'CLIMB & STATS', symbol: '🧗' },
-  { id: 'kitchen', target: { col: 8.8, row: 3.5 }, title: 'Cyber Bistro Kitchen', dialogue: "🍳 [Cyber Bistro Kitchen]: The grill is sizzling hot! Press E or Action [A] to cook food and restore stamina!", inspectPrompt: 'COOK FOOD', symbol: '🍳' },
-  { id: 'bulletin', target: { col: 12.2, row: 3.5 }, title: 'Hall of Fame Portraits', dialogue: "🖼️ [Hall of Fame]: Gilded portrait gallery of overworld explorers. Press E to view the Explorer Log & Guestbook!", inspectPrompt: 'EXPLORER LOG', symbol: '🖼️' },
-  { id: 'anime', target: { col: 14.3, row: 4.3 }, title: 'Manga & Anime Lounge', dialogue: "📚 [Manga Lounge]: Volumes of Hunter x Hunter & anime lore. Press E or Action [A] to test your trivia lore!", inspectPrompt: 'MANGA TRIVIA', symbol: '📚' },
-  { id: 'computerglowing', target: { col: 10.9, row: 7.6 }, title: 'Command Deck PC', dialogue: "💻 [Command Deck]: Triple monitors running code. Press E to inspect developer project files!", inspectPrompt: 'OPEN PC', symbol: '💻' },
-  { id: 'trekking', target: { col: 4.2, row: 12.3 }, title: 'Trek & Travel Campground', dialogue: "⛺ [Trek Campground]: Raghav's travel scrapbook detailing Corsica GR20 and Hampi boulders. Press E to open!", inspectPrompt: 'READ DIARY', symbol: '⛺' },
-  { id: 'bike', target: { col: 8.9, row: 12.6 }, title: 'Red Motorcycle & Bike Garage', dialogue: "🏍️ [Garage]: Red motorcycle tuned and ready! Press E or Action [A] to mount the vehicle and start the lap time trial!", inspectPrompt: 'START TIME TRIAL', symbol: '🏍️' },
-  { id: 'tacticboard', target: { col: 15.8, row: 11.8 }, title: 'Soccer Pitch & Tactical Board', dialogue: "⚽ [Soccer Field]: Tactical analysis board and mini ball. Press E or Action [A] to start the 1v1 match!", inspectPrompt: 'PLAY SOCCER', symbol: '⚽' },
-  { id: 'bed', target: { col: 3.0, row: 5.7 }, title: 'Cozy Spawning Bed', dialogue: "🛏️ [Spawning Bed]: Cozy gold quilt bed. Press E to rest and restore 100% Social Battery.", inspectPrompt: 'REST IN BED', symbol: '🛏️' }
-];
-
-// Room Sections for the 3-second entrance popup with 10-second re-entry cooldown
-const ROOM_SECTIONS = [
-  { id: 'garage', name: 'MOTORCYCLE GARAGE', icon: '🏍️', inZone: (c, r) => c >= 8 && c <= 12 && r >= 9 && r <= 13 },
-  { id: 'pitch', name: 'SOCCER PITCH & FIELD', icon: '⚽', inZone: (c, r) => c >= 13 && c <= 18 && r >= 8 && r <= 13 },
-  { id: 'camp', name: 'TREK & CAMPGROUND', icon: '⛺', inZone: (c, r) => c >= 1 && c <= 6 && r >= 8 && r <= 13 },
-  { id: 'climb', name: 'BOULDERING & HANGWALL', icon: '🧗', inZone: (c, r) => c >= 1 && c <= 4 && r >= 3 && r <= 7 },
-  { id: 'kitchen', name: 'CYBER BISTRO KITCHEN', icon: '🍳', inZone: (c, r) => c >= 5 && c <= 9 && r >= 1 && r <= 3 },
-  { id: 'deck', name: 'COMMAND DECK & LOUNGE', icon: '💻', inZone: (c, r) => c >= 7 && c <= 12 && r >= 4 && r <= 7 },
-  { id: 'manga', name: 'MANGA & RETRO LOUNGE', icon: '📚', inZone: (c, r) => c >= 13 && c <= 18 && r >= 1 && r <= 4 }
-];
-
 // Ground tiles, props and spot rings for a map from MAPS (not the bedroom,
 // which is one painted background image)
 function MapLayers({ map, nearId }) {
@@ -398,9 +381,9 @@ export default function InteractiveAvatar() {
   const [customName, setCustomName] = useState("Wanderer");
   const [raghavDirection, setRaghavDirection] = useState('down');
   // Raghav NPC "mini-AI" — autonomous position + current thought bubble
-  const [raghavPos, setRaghavPos] = useState({ col: 9, row: 6 });
+  const [raghavPos, setRaghavPos] = useState({ col: 12, row: 7 });
   const [raghavThought, setRaghavThought] = useState(null);
-  const raghavBrain = useRef({ pos: { col: 9, row: 6 }, path: [], mode: 'idle', actUntil: 0, stationIdx: 0 });
+  const raghavBrain = useRef({ pos: { col: 12, row: 7 }, path: [], mode: 'idle', actUntil: 0, stationIdx: 0 });
   const [gameStarted, setGameStarted] = useState(false);
   // Always-ticking frame for static sprite previews (creation screen, gallery, guestbook)
   const [previewFrame, setPreviewFrame] = useState(0);
@@ -422,8 +405,8 @@ export default function InteractiveAvatar() {
 
   // ── Easter eggs: wandering cat, marshmallow roasting, fridge raids ──────
   const CAT_SPOTS = [
-    { col: 12, row: 8 }, { col: 6, row: 8 }, { col: 13, row: 6 },
-    { col: 5, row: 13 }, { col: 16, row: 4 },
+    { col: 16, row: 5 }, { col: 7, row: 9 }, { col: 13, row: 11 },
+    { col: 5, row: 6 }, { col: 14, row: 13 },
   ];
   const [catSpot, setCatSpot] = useState(0);
   const [petCount, setPetCount] = useState(0);
@@ -519,7 +502,7 @@ export default function InteractiveAvatar() {
   ];
 
   // Player continuous coordinates and direction
-  const [playerPos, setPlayerPos] = useState({ col: 3, row: 4 }); 
+  const [playerPos, setPlayerPos] = useState({ col: 7.5, row: 6.5 }); 
   const [direction, setDirection] = useState('down');
   const [frame, setFrame] = useState(0);
   const [dialogueText, setDialogueText] = useState("Welcome to my cozy overworld space! Walk up to items to inspect, or click tiles.");
@@ -580,9 +563,11 @@ export default function InteractiveAvatar() {
   const [selectedVisitorReview, setSelectedVisitorReview] = useState(null); // to read a past guest NPC review
 
   const keysPressed = useRef({});
-  const playerCoords = useRef({ col: 3, row: 4 });
+  const playerCoords = useRef({ col: 7.5, row: 6.5 });
   const lastStepSound = useRef(0);
   const clickTarget = useRef(null);
+  // Remaining waypoints of a tap-to-walk route (tile centres)
+  const clickPath = useRef([]);
   const konamiKeyHistory = useRef([]);
 
   // Soccer Ball Physics Refs
@@ -622,9 +607,11 @@ export default function InteractiveAvatar() {
   // Live status from Telegram (bot/) and day/night by the visitor's clock
   const { status: liveStatus, song: liveSong } = useLiveStatus();
   const isNight = useIsNight();
-  const raghavAway = liveStatus?.place === 'away';
+  const raghavAway = liveStatus?.place === 'away' || Boolean(liveStatus?.place?.startsWith('town'));
   const liveStatusRef = useRef(null);
   liveStatusRef.current = liveStatus;
+  const liveSongRef = useRef(null);
+  liveSongRef.current = liveSong;
   // Painted night art, used when the file exists (see ART_PROMPTS.md)
   const [nightArt, setNightArt] = useState({});
   useEffect(() => {
@@ -1009,8 +996,12 @@ export default function InteractiveAvatar() {
 
       if (s.mode === 'idle' || s.path.length === 0) {
         let idx;
-        do { idx = Math.floor(Math.random() * RAGHAV_STATIONS.length); }
-        while (idx === s.stationIdx && RAGHAV_STATIONS.length > 1);
+        const pinned = PLACE_STATION[liveStatusRef.current?.place];
+        if (pinned !== undefined) idx = pinned;
+        else {
+          do { idx = Math.floor(Math.random() * RAGHAV_STATIONS.length); }
+          while (idx === s.stationIdx && RAGHAV_STATIONS.length > 1);
+        }
         const goal = RAGHAV_STATIONS[idx];
         const start = { col: Math.round(s.pos.col), row: Math.round(s.pos.row) };
         const path = findPath(start, { col: goal.col, row: goal.row });
@@ -1038,7 +1029,8 @@ export default function InteractiveAvatar() {
           const st = RAGHAV_STATIONS[s.stationIdx];
           setRaghavDirection(st.dir);
           lastDir = st.dir;
-          setRaghavThought(st.thought);
+          const ls = liveStatusRef.current;
+          setRaghavThought(PLACE_STATION[ls?.place] === s.stationIdx ? `${ls.emoji} ${ls.text}` : st.thought);
           s.mode = 'acting';
           s.actUntil = Date.now() + 3500 + Math.random() * 2500;
         }
@@ -1137,66 +1129,40 @@ export default function InteractiveAvatar() {
 
   // Proximity triggers and Raghav NPC AI
   const checkProximity = (col, row) => {
-    if (mapIdRef.current !== 'room') { checkMapProximity(col, row); return; }
-    let foundNearby = null;
-    // Strictly standing on target per user request ("make it so that when standing on target only then it shows the popup")
-    let minDistance = 0.65;
+    const map = MAPS[mapIdRef.current];
+    const c = Math.floor(col), r = Math.floor(row);
+    // Activity spots and doors trigger only when standing on their tile
+    let foundNearby = map.spots.find(sp => sp.col === c && sp.row === r) || warpSpotAt(col, row);
 
-    // Check specific activity targets
-    ACTIVITY_TARGETS.forEach(item => {
-      const dist = Math.hypot(item.target.col - col, item.target.row - row);
-      if (dist <= minDistance) {
-        foundNearby = item;
-        minDistance = dist;
+    if (mapIdRef.current === 'room') {
+      // 🐈 Easter egg: the wandering cat (standing on cat tile)
+      const cat = CAT_SPOTS[catSpot];
+      if (cat.col === c && cat.row === r) {
+        foundNearby = {
+          id: 'cat',
+          title: '??? · A Cat',
+          symbol: '🐈',
+          dialogue: "🐈 A soft orange cat is loafing here, slowly blinking at you. It seems to own this room. Press E to pet.",
+          inspectPrompt: 'PET THE CAT'
+        };
       }
-    });
 
-    // 🐈 Easter egg: the wandering cat (standing on cat tile)
-    const cat = CAT_SPOTS[catSpot];
-    const catDist = Math.hypot(cat.col - col, cat.row - row);
-    if (catDist <= minDistance) {
-      foundNearby = {
-        id: 'cat',
-        title: '??? · A Cat',
-        symbol: '🐈',
-        dialogue: "🐈 A soft orange cat is loafing here, slowly blinking at you. It seems to own this room. Press E to pet.",
-        inspectPrompt: 'PET THE CAT'
-      };
-      minDistance = catDist;
+      // Inspect Raghav himself (standing next to him, when he's home)
+      const rp = raghavBrain.current.pos;
+      const ls = liveStatusRef.current;
+      const home = !(ls?.place === 'away' || ls?.place?.startsWith('town'));
+      if (!foundNearby && home && Math.hypot(rp.col + 0.5 - col, rp.row + 0.5 - row) <= 0.85) {
+        foundNearby = {
+          id: 'profile',
+          title: 'Raghav · The Developer',
+          symbol: '🧑‍💻',
+          dialogue: ls
+            ? `🧑‍💻 [Raghav]: Oh hey! Right now: ${ls.emoji} ${ls.text}${ls.detail ? ` (${ls.detail})` : ''}. Press E to inspect the developer.`
+            : "🧑‍💻 [Raghav]: Oh hey — you caught me! Press E to inspect the developer (stats, story & projects).",
+          inspectPrompt: 'INSPECT DEVELOPER'
+        };
+      }
     }
-
-    // 🥪 Easter egg: midnight fridge raid (standing in front of fridge at 6, 2)
-    const frDist = Math.hypot(6 - col, 2 - row);
-    if (frDist <= minDistance) {
-      foundNearby = {
-        id: 'fridge-raid',
-        title: 'Suspicious Fridge',
-        symbol: '🧊',
-        dialogue: "🧊 [Fridge]: A faint glow comes from inside. Raghav labelled everything 'DO NOT EAT'. Press E anyway.",
-        inspectPrompt: 'RAID FRIDGE'
-      };
-      minDistance = frDist;
-    }
-
-    // Inspect the roaming developer himself (standing adjacent/touching Raghav)
-    const rp = raghavBrain.current.pos;
-    const rDist = Math.hypot(rp.col - col, rp.row - row);
-    const ls = liveStatusRef.current;
-    if (ls?.place !== 'away' && rDist <= 0.85 && rDist < minDistance) {
-      foundNearby = {
-        id: 'profile',
-        title: 'Raghav · The Developer',
-        symbol: '🧑‍💻',
-        dialogue: ls
-          ? `🧑‍💻 [Raghav]: Oh hey! Right now: ${ls.emoji} ${ls.text}${ls.detail ? ` (${ls.detail})` : ''}. Press E to inspect the developer.`
-          : "🧑‍💻 [Raghav]: Oh hey — you caught me! Press E to inspect the developer (stats, story & projects).",
-        inspectPrompt: 'INSPECT DEVELOPER'
-      };
-      minDistance = rDist;
-    }
-
-    // 🚪 Door to the outside
-    if (!foundNearby) foundNearby = warpSpotAt(col, row);
 
     if (foundNearby) {
       if (nearObjectRef.current?.id !== foundNearby.id) {
@@ -1206,16 +1172,16 @@ export default function InteractiveAvatar() {
       }
     } else {
       if (nearObjectRef.current !== null) {
-        setDialogueText("Welcome to my cozy overworld space! Walk up to items to inspect, or click tiles.");
+        setDialogueText(mapIdRef.current === 'room'
+          ? "Welcome to my cozy overworld space! Walk up to items to inspect, or click tiles."
+          : `${MAPS[mapIdRef.current].icon} ${MAPS[mapIdRef.current].name}: walk around and press A on anything that glows.`);
         nearObjectRef.current = null;
         setNearObject(null);
       }
     }
 
     // 📍 Section discovery notification: shows for 3s, reappears only after 10s cooldown upon re-entering
-    const roundedCol = Math.round(col);
-    const roundedRow = Math.round(row);
-    const currentSection = ROOM_SECTIONS.find(s => s.inZone(roundedCol, roundedRow));
+    const currentSection = getZoneAt(c, r);
     const newSectionId = currentSection ? currentSection.id : null;
 
     if (newSectionId !== currentSectionIdRef.current) {
@@ -1248,24 +1214,6 @@ export default function InteractiveAvatar() {
       dialogue: `🚪 ${warp.label}: walk ${warp.dir} or press A to go to ${dest.name}.`,
       inspectPrompt: warp.label,
     };
-  };
-
-  // Proximity on the maps outside the bedroom: stand on a spot's tile
-  const checkMapProximity = (col, row) => {
-    const map = MAPS[mapIdRef.current];
-    const c = Math.floor(col), r = Math.floor(row);
-    const spot = map.spots.find(s => s.col === c && s.row === r) || warpSpotAt(col, row);
-    if (spot) {
-      if (nearObjectRef.current?.id !== spot.id) {
-        setDialogueText(spot.dialogue);
-        nearObjectRef.current = spot;
-        setNearObject(spot);
-      }
-    } else if (nearObjectRef.current !== null) {
-      setDialogueText(`${map.icon} ${map.name}: walk around and press A on anything that glows.`);
-      nearObjectRef.current = null;
-      setNearObject(null);
-    }
   };
 
   // Walk through a door: fade out, swap the map, place the player, fade in
@@ -1470,6 +1418,12 @@ export default function InteractiveAvatar() {
             keysPressed.current['e'] = false;
             keysPressed.current[' '] = false;
           }
+          else if (near.id === 'music' && liveSongRef.current && !loreIdxRef.current.musicSongShown) {
+            setDialogueText(`🎵 On repeat right now: ${liveSongRef.current.title}`);
+            loreIdxRef.current.musicSongShown = true;
+            keysPressed.current['e'] = false;
+            keysPressed.current[' '] = false;
+          }
           else if (near.lore) {
             // Lore spots: each press shows the next line, then loops
             const i = loreIdxRef.current[near.id] || 0;
@@ -1612,15 +1566,16 @@ export default function InteractiveAvatar() {
 
         if (dist > 0.1) {
           isMoving = true;
-          if (Math.abs(diffX) > Math.abs(diffY)) {
-            dx = Math.sign(diffX) * Math.min(baseSpeed, Math.abs(diffX));
-            newDir = dx > 0 ? 'right' : 'left';
-          } else {
-            dy = Math.sign(diffY) * Math.min(baseSpeed, Math.abs(diffY));
-            newDir = dy > 0 ? 'down' : 'up';
-          }
+          // Steer both axes at once so the player stays centred in the tile
+          // lane; moving one axis at a time left it off-centre and it clipped
+          // furniture corners next to the route
+          dx = Math.sign(diffX) * Math.min(baseSpeed, Math.abs(diffX));
+          dy = Math.sign(diffY) * Math.min(baseSpeed, Math.abs(diffY));
+          if (Math.abs(diffX) > Math.abs(diffY)) newDir = dx > 0 ? 'right' : 'left';
+          else newDir = dy > 0 ? 'down' : 'up';
         } else {
-          clickTarget.current = null;
+          // reached this waypoint: head for the next one on the route
+          clickTarget.current = clickPath.current.shift() || null;
         }
       }
 
@@ -1698,83 +1653,6 @@ export default function InteractiveAvatar() {
       } else {
         setFrame(0);
       }
-
-      // The ball and food pickups only exist in the bedroom
-      if (mapIdRef.current !== 'room') {
-        animId = requestAnimationFrame(gameLoop);
-        return;
-      }
-
-      // --- ⚽ DYNAMIC OVERWORLD LOBBY SOCCER BALL PHYSICS WITH MOMENTUM & FRICTION ---
-      // 1. Decelerating roll friction for overworld ball
-      ballVel.current.col *= 0.93;
-      ballVel.current.row *= 0.93;
-
-      let nextBallC = ballCoords.current.col + ballVel.current.col;
-      let nextBallR = ballCoords.current.row + ballVel.current.row;
-
-      // 2. Bounded specifically to the lobby green turf carpet boundary guard with elastic bounces
-      if (nextBallC < 13.6 || nextBallC > 18.5) {
-        ballVel.current.col = -ballVel.current.col * 0.72; // bounce!
-        nextBallC = Math.max(13.6, Math.min(18.5, ballCoords.current.col + ballVel.current.col));
-      }
-      if (nextBallR < 9.6 || nextBallR > 13.5) {
-        ballVel.current.row = -ballVel.current.row * 0.72; // bounce!
-        nextBallR = Math.max(9.6, Math.min(13.5, ballCoords.current.row + ballVel.current.row));
-      }
-
-      ballCoords.current.col = nextBallC;
-      ballCoords.current.row = nextBallR;
-
-      // 3. Player approach collision kick momentum transfer
-      const dxBall = ballCoords.current.col - playerCoords.current.col;
-      const dyBall = ballCoords.current.row - playerCoords.current.row;
-      const distBall = Math.sqrt(dxBall * dxBall + dyBall * dyBall);
-
-      if (distBall < 0.78) {
-        // dynamic kick force based on player movement
-        let pushForce = 0.12;
-        if (keysPressed.current['w'] || keysPressed.current['s'] || keysPressed.current['a'] || keysPressed.current['d']) {
-          pushForce = caffeineTimer > 0 ? 0.32 : 0.22;
-        }
-        ballVel.current.col = (dxBall / (distBall || 1)) * pushForce;
-        ballVel.current.row = (dyBall / (distBall || 1)) * pushForce;
-        if (isAudioEnabledRef.current) playSound('step');
-      }
-
-      // Update state for rendering
-      setBallPos({ col: ballCoords.current.col, row: ballCoords.current.row });
-
-      // --- 🍔 CYBER DINER FOOD COUNTER PICKUPS ---
-      setDinerFoods(prevFoods => {
-        return prevFoods.filter(food => {
-          const fDx = food.col - playerCoords.current.col;
-          const fDy = food.row - playerCoords.current.row;
-          const fDist = Math.sqrt(fDx*fDx + fDy*fDy);
-          
-          if (fDist < 0.68) {
-            playSound('gulp');
-            setEnergyLevel(e => Math.min(100, e + 25)); // restore 25 energy!
-            
-            if (food.id === 'coffee') {
-              setCaffeineTimer(15); // 15 seconds of Caffeine speed surge!
-              setDialogueText(`☕ Drank Hot Coffee! Restored +25 Stamina and gained CAFFEINE SURGE speed boost!`);
-            } else if (food.id === 'popcorn') {
-              setDialogueText(`🍿 Ate DBT Popcorn! Restored +25 Stamina. Smells absolutely buttery delicious!`);
-            } else if (food.id === 'shwarma') {
-              setDialogueText(`🌯 Ate Spicy Lebanese Shwarma! Restored +25 Stamina. Full of garlic flavor!`);
-            } else if (food.id === 'chaap') {
-              setDialogueText(`🍢 Ate Hot Soya Chaap! Restored +25 Stamina. Classic tandoori protein!`);
-            } else if (food.id === 'garlic-bread') {
-              setDialogueText(`🧄 Ate crispy Garlic Bread! Restored +25 Stamina. Warm, toasted, and buttery!`);
-            } else if (food.id === 'thumbs-up') {
-              setDialogueText(`🍾 Drank Thumbs Up! Restored +25 Stamina. Gained the ultimate glass bottle cola fizz!`);
-            }
-            return false; // remove from counter
-          }
-          return true;
-        });
-      });
 
       animId = requestAnimationFrame(gameLoop);
     };
@@ -2584,32 +2462,24 @@ export default function InteractiveAvatar() {
 
   const handleTileClick = (col, row) => {
     if (!gameStarted || isModalOpen) return;
+    // Tapping furniture walks to the free tile next to it closest to the player
+    let goal = { col, row };
     if (isTileSolid(col, row)) {
-      const adjacents = [
-        { col: col - 1, row },
-        { col: col + 1, row },
-        { col, row: row - 1 },
-        { col, row: row + 1 }
-      ];
-      const valid = adjacents.filter(a => !isTileSolid(a.col, a.row));
-      if (valid.length > 0) {
-        let best = valid[0];
-        let bestDist = Infinity;
-        valid.forEach(v => {
-          const d = Math.sqrt(Math.pow(v.col - playerCoords.current.col, 2) + Math.pow(v.row - playerCoords.current.row, 2));
-          if (d < bestDist) {
-            bestDist = d;
-            best = v;
-          }
-        });
-        clickTarget.current = { col: best.col + 0.5, row: best.row + 0.5 };
-      }
-    } else {
-      // Walk to the tile's centre — player coords are continuous, so {col,row}
-      // alone is the tile's top-left corner, which sits inside the collision
-      // box next to walls (the walk stopped short) and looks off on a tap
-      clickTarget.current = { col: col + 0.5, row: row + 0.5 };
+      const valid = [
+        { col: col - 1, row }, { col: col + 1, row }, { col, row: row - 1 }, { col, row: row + 1 }
+      ].filter(a => !isTileSolid(a.col, a.row));
+      if (valid.length === 0) return;
+      goal = valid.reduce((best, v) =>
+        Math.hypot(v.col - playerCoords.current.col, v.row - playerCoords.current.row) <
+        Math.hypot(best.col - playerCoords.current.col, best.row - playerCoords.current.row) ? v : best);
     }
+    // Route around obstacles tile by tile (tile centres, since player coords
+    // are continuous and a bare {col,row} is the tile's top-left corner)
+    const start = { col: Math.floor(playerCoords.current.col), row: Math.floor(playerCoords.current.row) };
+    const route = findPath(start, goal, isTileSolid);
+    const centres = (route || [goal]).map(t => ({ col: t.col + 0.5, row: t.row + 0.5 }));
+    clickTarget.current = centres.shift() || null;
+    clickPath.current = centres;
   };
 
   const tiles = [];
@@ -3079,9 +2949,7 @@ export default function InteractiveAvatar() {
         )}
 
         {/* Maps outside the bedroom: tiled ground, props, spot rings */}
-        {mapId !== 'room' && (
-          <MapLayers map={MAPS[mapId]} nearId={nearObject?.id} />
-        )}
+        <MapLayers map={MAPS[mapId]} nearId={nearObject?.id} />
 
         {/* Door arrows on every map */}
         {MAPS[mapId].warps.map(w => (
@@ -3094,20 +2962,6 @@ export default function InteractiveAvatar() {
             }}
             aria-hidden="true"
           >{w.dir === 'up' ? '▲' : w.dir === 'down' ? '▼' : w.dir === 'left' ? '◀' : '▶'}</div>
-        ))}
-
-        {/* Glowing floor rings on each activity spot — interactions only trigger
-            when standing on one, so visitors need to see where they are */}
-        {mapId === 'room' && ACTIVITY_TARGETS.map(item => (
-          <div
-            key={`marker-${item.id}`}
-            className={`activity-marker${nearObject?.id === item.id ? ' active' : ''}`}
-            style={{
-              left: `${(item.target.col / MAP_COLS) * 100}%`,
-              top: `${(item.target.row / MAP_ROWS) * 100}%`
-            }}
-            aria-hidden="true"
-          />
         ))}
 
         {tiles.map((t, idx) => {
@@ -3166,43 +3020,6 @@ export default function InteractiveAvatar() {
         })}
 
         {mapId === 'room' && (<>
-        {/* Raghav's Cyber Diner counter food pickups */}
-        {dinerFoods.map((food, idx) => (
-          <div 
-            key={idx}
-            style={{
-              position: 'absolute',
-              left: `${(food.col / MAP_COLS) * 100}%`,
-              top: `${(food.row / MAP_ROWS) * 100}%`,
-              transform: 'translate(-50%, -50%)',
-              zIndex: 8,
-              width: '28px',
-              height: '28px'
-            }}
-          >
-            <PixelProp type={food.type} />
-          </div>
-        ))}
-
-        {/* Kickable overworld lobby soccer ball */}
-        <div
-          className="room-ball"
-          style={{
-            position: 'absolute',
-            left: `${(ballPos.col / MAP_COLS) * 100}%`,
-            top: `${(ballPos.row / MAP_ROWS) * 100}%`,
-            transform: 'translate(-50%, -50%)',
-            zIndex: Math.floor(ballPos.row * 10) + 4,
-            width: '24px',
-            height: '24px',
-            pointerEvents: 'none'
-          }}
-        >
-          <PixelProp type="ball" />
-        </div>
-
-
-
         {/* 🐈 Easter-egg cat — loafs around, relocates when it pleases */}
         <div
           className="room-cat"
@@ -3226,8 +3043,8 @@ export default function InteractiveAvatar() {
           className="room-npc"
           style={{
             position: 'absolute',
-            left: `${(raghavPos.col / MAP_COLS) * 100}%`,
-            top: `${(raghavPos.row / MAP_ROWS) * 100}%`,
+            left: `${((raghavPos.col + 0.5) / MAP_COLS) * 100}%`,
+            top: `${((raghavPos.row + 0.5) / MAP_ROWS) * 100}%`,
             transform: 'translate(-50%, -60%)',
             zIndex: Math.floor(raghavPos.row * 10) + 5,
             // hidden while the live status says he's travelling

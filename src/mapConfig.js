@@ -1,568 +1,273 @@
-// Map Configurations for 2D RPG Portfolio Game
+// Map configuration for the 2D RPG world: Raghav's room and the town outside.
+//
+// Each map is one painted background image (public/room.webp, public/town.webp)
+// with a 20x15 grid laid over it. `grid` marks which cells are walls/furniture
+// ('#') and which are walkable floor ('.'). Everything is placed by cell:
+// (col, row), col 0-19 left to right, row 0-14 top to bottom.
+//
+// spots:  the player stands on (col,row) and presses A/E.
+//         action = an existing activity id ('kitchen', 'bouldering', 'bike', ...)
+//         lore   = lines shown one per press
+// warps:  standing on (col,row) and walking `dir` (or pressing A/E) moves to
+//         map `to`, arriving at (toCol,toRow) facing toDir
+// bumps:  text shown when the player walks into a wall cell inside the rect
+// zones:  named areas that flash a banner the first time you walk into them
+
 export const MAP_COLS = 20;
 export const MAP_ROWS = 15;
 
-const SOLID_TILES = new Set();
-
-// 1. Borders (Top, Bottom, Left, Right)
-for (let c = 0; c < MAP_COLS; c++) {
-  SOLID_TILES.add(`${c},0`);          // Top wall
-  SOLID_TILES.add(`${c},${MAP_ROWS - 1}`); // Bottom wall baseboard
-}
-for (let r = 0; r < MAP_ROWS; r++) {
-  SOLID_TILES.add(`0,${r}`);          // Left edge wall
-  SOLID_TILES.add(`${MAP_COLS - 1},${r}`); // Right wall
-}
-
-// 2. Top wall furniture row (tiles 20 to 39: row 1 across the whole room)
-for (let c = 0; c < MAP_COLS; c++) {
-  SOLID_TILES.add(`${c},1`);
-}
-
-// 3. 🧗 Bouldering / Climbing wall along Column 1 (tiles 21, 61..281)
-for (let r = 1; r < MAP_ROWS - 1; r++) {
-  SOLID_TILES.add(`1,${r}`);
-}
-
-// 4. 🛏️ Spawning Bed (cols 1-2, rows 1-3)
-SOLID_TILES.add("2,1");
-SOLID_TILES.add("2,2");
-
-// Explicit tile accessibility rules per user specifications:
-// - Square 41 (col 1, row 2) and square 62 (col 2, row 3) must NOT be blocked
-SOLID_TILES.delete("1,2"); // Square 41 accessible
-SOLID_TILES.delete("2,3"); // Square 62 accessible
-
-// 5. 🖥️ Command Deck Desk (center: cols 9-11, row 5)
-// - Square 108 (col 8, row 5) must be ACCESSIBLE
-// - Square 111 (col 11, row 5) must be INACCESSIBLE
-SOLID_TILES.delete("8,5"); // Square 108 accessible
-SOLID_TILES.add("9,5");    // Square 109 solid
-SOLID_TILES.add("10,5");   // Square 110 solid
-SOLID_TILES.add("11,5");   // Square 111 INACCESSIBLE
-
-// 6. Interactive Objects
-export const INTERACTABLE_OBJECTS = [
-  {
-    id: "profile",
-    title: "Raghav (Developer)",
-    desc: "The creator and developer. Chaotic Co-Pilot, builder of this digital overworld.",
-    symbol: "🖥️",
-    color: "#ff007f",
-    cells: [
-      { col: 9, row: 6 },
-      { col: 9, row: 7 }
-    ],
-    dialogue: "👋 [Raghav]: Welcome to my overworld base! Feel free to explore every corner, play mini-games, or test my weeb lore!",
-    inspectPrompt: "TALK TO RAGHAV"
-  },
-  {
-    id: "bouldering",
-    title: "Bouldering & Hangboard Wall",
-    desc: "10-foot climbing slab with technical holds and wooden pull-up hangboard for grip conditioning.",
-    symbol: "🧗",
-    color: "#ff8c00",
-    cells: [
-      { col: 1, row: 4 }, { col: 1, row: 5 }, { col: 1, row: 6 }, { col: 1, row: 7 },
-      { col: 2, row: 4 }, { col: 2, row: 5 }, { col: 2, row: 6 }, { col: 2, row: 7 },
-      { col: 3, row: 4 }, { col: 3, row: 5 }, { col: 3, row: 6 }, { col: 3, row: 7 }
-    ],
-    dialogue: "🧗 [Bouldering & Hangboard]: Technical climbing slab & grip conditioning board. Press E or Action [A] to view stats & climb!",
-    inspectPrompt: "CLIMB & STATS"
-  },
-  {
-    id: "kitchen",
-    title: "Cyber Bistro Kitchen",
-    desc: "Retro fridge, stainless sink, and sizzling stove cooking delicious street treats.",
-    symbol: "🍳",
-    color: "#ffc107",
-    cells: [
-      { col: 5, row: 2 }, { col: 6, row: 2 }, { col: 7, row: 2 }, { col: 8, row: 2 }, { col: 9, row: 2 },
-      { col: 5, row: 3 }, { col: 6, row: 3 }, { col: 7, row: 3 }, { col: 8, row: 3 }, { col: 9, row: 3 }
-    ],
-    dialogue: "🍳 [Cyber Bistro Kitchen]: The grill is sizzling hot! Press E or Action [A] to cook food and restore stamina!",
-    inspectPrompt: "COOK FOOD"
-  },
-  {
-    id: "bulletin",
-    title: "Hall of Fame Portraits",
-    desc: "Four framed explorer portraits hanging on the wall celebrating visitors and guestbook reviews.",
-    symbol: "🖼️",
-    color: "#ffd700",
-    cells: [
-      { col: 10, row: 1 }, { col: 11, row: 1 }, { col: 12, row: 1 },
-      { col: 10, row: 2 }, { col: 11, row: 2 }, { col: 12, row: 2 },
-      { col: 10, row: 3 }, { col: 11, row: 3 }, { col: 12, row: 3 }
-    ],
-    dialogue: "🖼️ [Hall of Fame]: Gilded portrait gallery of overworld explorers. Press E to leave your review in the Guestbook!",
-    inspectPrompt: "VIEW GUESTBOOK"
-  },
-  {
-    id: "anime",
-    title: "Manga & Anime Lounge",
-    desc: "Cozy shelves packed with manga volumes, retro CRT monitor, and plush beanbags.",
-    symbol: "📚",
-    color: "#8a2be2",
-    cells: [
-      { col: 13, row: 2 }, { col: 14, row: 2 }, { col: 15, row: 2 }, { col: 16, row: 2 },
-      { col: 13, row: 3 }, { col: 14, row: 3 }, { col: 15, row: 3 }, { col: 16, row: 3 },
-      { col: 13, row: 4 }, { col: 14, row: 4 }, { col: 15, row: 4 }, { col: 16, row: 4 },
-      { col: 14, row: 5 }, { col: 15, row: 5 }
-    ],
-    dialogue: "📚 [Manga Lounge]: Raghav's all-time favorites, current watchlist, and retro anime lore. Press E or Action [A] to enter!",
-    inspectPrompt: "OPEN LOUNGE"
-  },
-  {
-    id: "computerglowing",
-    title: "Command Deck PC",
-    desc: "Triple-monitor development command deck displaying live code, terminals, and charts.",
-    symbol: "💻",
-    color: "#00ffff",
-    cells: [
-      { col: 7, row: 4 }, { col: 8, row: 4 }, { col: 9, row: 4 }, { col: 10, row: 4 }, { col: 11, row: 4 },
-      { col: 7, row: 5 }, { col: 8, row: 5 }, { col: 9, row: 5 }, { col: 10, row: 5 }, { col: 11, row: 5 },
-      { col: 7, row: 6 }, { col: 8, row: 6 }, { col: 9, row: 6 }, { col: 10, row: 6 }, { col: 11, row: 6 },
-      { col: 8, row: 7 }, { col: 9, row: 7 }, { col: 10, row: 7 }
-    ],
-    dialogue: "💻 [Command Deck]: Triple monitors running Vite, React, and Python crawlers. Press E to inspect developer project files!",
-    inspectPrompt: "OPEN PC"
-  },
-  {
-    id: "trekking",
-    title: "Trek & Travel Campground",
-    desc: "Cozy dome tent, campfire, sleeping bags, and travel scrapbook detailing alpine expeditions.",
-    symbol: "⛺",
-    color: "#2e7d32",
-    cells: [
-      { col: 1, row: 8 }, { col: 2, row: 8 }, { col: 3, row: 8 }, { col: 4, row: 8 }, { col: 5, row: 8 },
-      { col: 1, row: 9 }, { col: 2, row: 9 }, { col: 3, row: 9 }, { col: 4, row: 9 }, { col: 5, row: 9 },
-      { col: 1, row: 10 }, { col: 2, row: 10 }, { col: 3, row: 10 }, { col: 4, row: 10 }, { col: 5, row: 10 },
-      { col: 1, row: 11 }, { col: 2, row: 11 }, { col: 3, row: 11 }, { col: 4, row: 11 }, { col: 5, row: 11 },
-      { col: 2, row: 12 }, { col: 3, row: 12 }, { col: 4, row: 12 }
-    ],
-    dialogue: "⛺ [Trek Campground]: Raghav's travel scrapbook detailing Corsica GR20, Kyoto temple trails, and Hampi boulders. Press E to open!",
-    inspectPrompt: "READ DIARY"
-  },
-  {
-    id: "bike",
-    title: "Red Motorcycle & Bike Garage",
-    desc: "Sleek red cafe-racer motorcycle, rolling tool cabinet, and spare tyres.",
-    symbol: "🏍️",
-    color: "#e53935",
-    cells: [
-      { col: 8, row: 10 }, { col: 9, row: 10 }, { col: 10, row: 10 }, { col: 11, row: 10 },
-      { col: 7, row: 11 }, { col: 8, row: 11 }, { col: 9, row: 11 }, { col: 10, row: 11 }, { col: 11, row: 11 },
-      { col: 8, row: 12 }, { col: 9, row: 12 }, { col: 10, row: 12 }, { col: 11, row: 12 }
-    ],
-    dialogue: "🏍️ [Garage]: Red motorcycle tuned and ready! Press E or Action [A] to mount the vehicle and start the lap time trial!",
-    inspectPrompt: "START TIME TRIAL"
-  },
-  {
-    id: "tacticboard",
-    title: "Soccer Stadium Pitch",
-    desc: "Regulation turf pitch, tactical board, and full goal net celebrating FC Barcelona and Messi.",
-    symbol: "⚽",
-    color: "#00e676",
-    cells: [
-      { col: 14, row: 9 }, { col: 15, row: 9 }, { col: 16, row: 9 }, { col: 17, row: 9 },
-      { col: 14, row: 10 }, { col: 15, row: 10 }, { col: 16, row: 10 }, { col: 17, row: 10 },
-      { col: 14, row: 11 }, { col: 15, row: 11 }, { col: 16, row: 11 }, { col: 17, row: 11 },
-      { col: 14, row: 12 }, { col: 15, row: 12 }, { col: 16, row: 12 }, { col: 17, row: 12 }
-    ],
-    dialogue: "⚽ [Soccer Pitch]: The turf is freshly cut! Press E or Action [A] to start the 1v1 Penalty Shootout Match!",
-    inspectPrompt: "PLAY MATCH"
-  },
-  {
-    id: "bed",
-    title: "Cozy Spawning Bed",
-    desc: "Warm honey-wood bed with gold diamond quilt. Fully restores energy and social battery.",
-    symbol: "🛏️",
-    color: "#fbc02d",
-    cells: [
-      { col: 1, row: 4 }, { col: 2, row: 4 },
-      { col: 3, row: 1 }, { col: 3, row: 2 }, { col: 3, row: 3 }, { col: 3, row: 4 }
-    ],
-    dialogue: "🛏️ [Spawning Bed]: Cozy quilt bed. Restores 100% Social Battery and resets your spawn point.",
-    inspectPrompt: "REST"
-  }
-];
-
-// The bedroom's own collision grid, whatever map is active. Raghav's NPC
-// pathing uses this: he never leaves the bedroom.
-export function isRoomTileSolid(col, row) {
-  if (col < 0 || col >= MAP_COLS || row < 0 || row >= MAP_ROWS) return true;
-  return SOLID_TILES.has(`${col},${row}`);
-}
-
-// Collision for the map the player is on now (see MAPS / setActiveMap below)
-export function isTileSolid(col, row) {
-  if (activeMapId === 'room') return isRoomTileSolid(col, row);
-  const map = MAPS[activeMapId];
-  if (col < 0 || col >= MAP_COLS || row < 0 || row >= MAP_ROWS) return true;
-  return map.solid.has(`${col},${row}`);
-}
-
-// Furniture dialogue helper for collision hits
-export function getFurnitureDialogue(col, row) {
-  if (activeMapId !== 'room') {
-    const prop = MAPS[activeMapId].props.find(p =>
-      p.bump && col >= p.col && col < p.col + p.w && row >= p.row && row < p.row + p.h);
-    return prop ? prop.bump : null;
-  }
-  if (col >= 1 && col <= 2 && row >= 1 && row <= 3) {
-    return "🛏️ [Spawning Bed]: Cozy gold diamond quilt bed. Restores 100% Social Battery.";
-  }
-  // Climbing wall is the solid column 1 (column 0 is the outer border); checked
-  // before the campground so bumping the wall at rows 8-13 names the wall
-  if ((col === 0 || col === 1) && row >= 1 && row <= 13) {
-    return "🧗 [Bouldering Wall]: 10-foot climbing slab covered in colorful grip holds. Finger strength required!";
-  }
-  if (col >= 6 && col <= 8 && row === 1) {
-    return "🍳 [Bistro Kitchen]: Multi-burner cooking stove, sink, and retro fridge. Press E to cook street eats!";
-  }
-  if (col >= 13 && col <= 17 && row >= 1 && row <= 4) {
-    return "📚 [Manga Lounge]: Cozy anime books, retro CRT, and soft beanbags. Press E to test your trivia lore!";
-  }
-  if (col >= 9 && col <= 11 && row === 5) { // the solid desk tiles (8,5 is walkable)
-    return "💻 [Command Deck]: Triple-monitor terminal running code. Talk to Raghav or press E to inspect projects!";
-  }
-  if (col >= 1 && col <= 5 && row >= 8 && row <= 13) {
-    return "⛺ [Trek Campground]: Alpine tent, campfire, and travel scrapbook detailing mountain expeditions.";
-  }
-  if (col >= 8 && col <= 12 && row >= 10 && row <= 12) {
-    return "🏍️ [Garage]: Red motorcycle and rolling tool chest. Press E to start the lap trial or inspect tech stack!";
-  }
-  if (col >= 14 && col <= 18 && row >= 8 && row <= 13) {
-    return "⚽ [Soccer Pitch]: Fresh grass turf and goal net. Press E to play a 1v1 penalty match!";
-  }
-  return null;
-}
-
-// Floor zone getter
-export function getFloorType(col, row) {
-  if (col >= 1 && col <= 5 && row >= 8 && row <= 13) {
-    return "forest-floor"; // Camping
-  }
-  if (col >= 8 && col <= 12 && row >= 10 && row <= 13) {
-    return "garage-floor"; // Concrete garage
-  }
-  if (col >= 14 && col <= 18 && row >= 8 && row <= 13) {
-    return "soccer-turf";  // Green soccer turf
-  }
-  if (col >= 13 && col <= 18 && row >= 1 && row <= 4) {
-    return "manga-lounge"; // Tatami / rug lounge
-  }
-  if (col >= 7 && col <= 11 && row >= 5 && row <= 7) {
-    return "rug";          // Persian rug under desk
-  }
-  return "wood";           // Base wood plank floor
-}
-
-export function getTileType(col, row) {
-  // 1. Boundary Walls
-  if (row === 0) return "wall-top";
-  if (row === MAP_ROWS - 1) return "wall-bottom";
-  if (col === 0 || col === MAP_COLS - 1) return "wall-side";
-
-  // 2. Fixed Major Furniture Props
-  if ((col === 1 || col === 2) && (row === 1 || row === 2)) return "bed";
-  if (col === 1 && row >= 3 && row <= 9) return "bouldering-wall";
-  if (col === 17 && row === 1) return "bookshelf";
-  if (col === 11 && row === 1) return "bulletin";
-  if (col === 6 && row === 1) return "stove";
-  if (col === 7 && row === 1) return "kitchen-counter";
-  if (col === 8 && row === 1) return "fridge";
-  if (col === 18 && (row === 10 || row === 11 || row === 12)) return "goalpost";
-
-  // 3. Zone Floors
-  if (isTileSolid(col, row)) return "solid";
-  return getFloorType(col, row);
-}
-
-// ── Multi-map overworld ────────────────────────────────────────────────────
-// Every map shares the bedroom's 20x15 grid so the renderer's percentages stay
-// the same. The bedroom keeps its hand-tuned data above; the other maps are
-// built from the plain descriptions below.
-//
-// ground:  [{ tile, col, row, w, h }]  drawn in order, later rects on top
-// props:   [{ img, col, row, w, h, solid, bump }]  image sits on the rect's
-//          bottom edge; solid blocks every cell of the rect; bump = text shown
-//          when the player walks into it
-// spots:   [{ id, col, row, title, symbol, inspectPrompt, dialogue, action?, lore? }]
-//          the player stands on (col,row) to use it. action = an existing
-//          activity id ('tacticboard', 'bouldering', 'computerglowing') or
-//          'project:<id>'; lore = lines shown one per press of A/E
-// warps:   [{ col, row, dir, to, toCol, toRow, toDir, label }]  standing on
-//          (col,row) and walking `dir` (or pressing A/E) moves to map `to`
-
-const TILE_URL = {
-  grass: '/maps/tiles/grass.png',
-  path: '/maps/tiles/path.png',
-  turf: '/grassturf.webp',
-  sideline: '/maps/tiles/pitch-sideline.png',
-  gym: '/maps/tiles/gym-floor.png',
-  lab: '/maps/tiles/lab-floor.png',
-};
-export const tileUrl = (name) => TILE_URL[name];
-export const propUrl = (name) => `/maps/props/${name}.png`;
-
-const OUTDOOR_BORDER = (() => {
-  const trees = [];
-  for (let c = 0; c < MAP_COLS; c++) {
-    trees.push({ img: 'tree', col: c, row: 0, w: 1, h: 1, solid: true });
-    trees.push({ img: 'tree', col: c, row: MAP_ROWS - 1, w: 1, h: 1, solid: true });
-  }
-  for (let r = 1; r < MAP_ROWS - 1; r++) {
-    trees.push({ img: 'tree', col: 0, row: r, w: 1, h: 1, solid: true });
-    trees.push({ img: 'tree', col: MAP_COLS - 1, row: r, w: 1, h: 1, solid: true });
-  }
-  return trees;
-})();
-
 const MAP_DEFS = {
   room: {
-    name: "RAGHAV'S ROOM", icon: '🏠', indoor: true,
-    ground: [], props: [], spots: [],
+    name: "RAGHAV'S ROOM", icon: '🏠',
+    background: '/room.webp',
+    grid: [
+      '####################', // 0  top wall
+      '####################', // 1
+      '####################', // 2
+      '####################', // 3  door (7-8), music table, kitchen, bookshelf
+      '#######..#######..##', // 4  doormat at 7-8; rug in front of the beanbags
+      '####..............##', // 5  guitar at 3; gap between the beanbags at 15
+      '####.....###...#..##', // 6  desk 9-11, lower beanbag at 15
+      '##.......###....####', // 7  gaming nook wall from 16
+      '#####....###....####', // 8  ring light 2, camera table 3-4, desk + chair 9-11
+      '#####.#.........####', // 9  ring light, camera table, partition at 6
+      '###...#.####....####', // 10 bed 8-11, gaming chair
+      '###..##.####....####', // 11 tripod foot at 5
+      '##.#..#.######.#####', // 12 stool 3, poster 12-13
+      '##..###.######.#####', // 13 basket 1, small table 4-5
+      '####################', // 14 bottom wall
+    ],
+    bumps: [
+      { col: 2, row: 3, w: 5, h: 3, text: '🎵 [Music Corner]: Turntable, speakers and a guitar. Stand in front and press A.' },
+      { col: 8, row: 3, w: 6, h: 2, text: '🍳 [Kitchen]: Something always smells good here. Press A in front of it to cook.' },
+      { col: 12, row: 1, w: 3, h: 4, text: '📚 [Bookshelf]: Manga, Hunter x Hunter volumes, and a pink plush keeping watch.' },
+      { col: 8, row: 5, w: 3, h: 4, text: '💻 [Desk]: Three monitors, all running something. Stand to the right and press A.' },
+      { col: 8, row: 10, w: 4, h: 4, text: '🛏️ [Bed]: Very tempting. Press A from the side to rest.' },
+      { col: 12, row: 12, w: 2, h: 2, text: '⚽ [Poster]: A footballer mid-kick in red and dark blue.' },
+      { col: 16, row: 7, w: 4, h: 7, text: '🎮 [Gaming Nook]: TV, console and a very worn-in gaming chair.' },
+      { col: 2, row: 8, w: 4, h: 6, text: '🎬 [Creator Corner]: Ring light, cameras and a basket of yarn.' },
+    ],
+    zones: [
+      { id: 'music', name: 'MUSIC CORNER', icon: '🎵', col: 2, row: 4, w: 5, h: 2 },
+      { id: 'kitchen', name: 'KITCHEN', icon: '🍳', col: 9, row: 4, w: 4, h: 2 },
+      { id: 'lounge', name: 'ANIME LOUNGE', icon: '📚', col: 13, row: 4, w: 5, h: 3 },
+      { id: 'deck', name: 'COMMAND DECK', icon: '💻', col: 7, row: 6, w: 6, h: 3 },
+      { id: 'craft', name: 'CREATOR & CRAFT CORNER', icon: '🧶', col: 1, row: 9, w: 5, h: 5 },
+      { id: 'gaming', name: 'GAMING NOOK', icon: '🎮', col: 13, row: 8, w: 3, h: 6 },
+    ],
+    spots: [
+      {
+        id: 'music', col: 4, row: 5, title: 'Music Corner', symbol: '🎵', inspectPrompt: 'LISTEN',
+        dialogue: '🎵 [Music Corner]: Press A to see what is on repeat.',
+        lore: [
+          "🎵 The turntable is Raghav's favourite thing in the room. The guitar is a work in progress.",
+          '🎵 Fairy lights on, headphones on, world off.',
+        ],
+      },
+      { id: 'kitchen', col: 10, row: 5, title: 'Kitchen', symbol: '🍳', inspectPrompt: 'COOK FOOD', action: 'kitchen',
+        dialogue: '🍳 [Kitchen]: The stove is warm. Press A to cook something and restore stamina!' },
+      { id: 'fridge-raid', col: 11, row: 5, title: 'Suspicious Fridge', symbol: '🧊', inspectPrompt: 'RAID FRIDGE', action: 'fridge-raid',
+        dialogue: "🧊 [Fridge]: Raghav labelled everything 'DO NOT EAT'. Press A anyway." },
+      { id: 'anime', col: 13, row: 5, title: 'Bookshelf & Manga', symbol: '📚', inspectPrompt: 'MANGA TRIVIA', action: 'anime',
+        dialogue: '📚 [Bookshelf]: Hunter x Hunter volumes and one pink plush. Press A to test your anime lore!' },
+      { id: 'bulletin', col: 17, row: 5, title: 'Guest Couch', symbol: '🛋️', inspectPrompt: 'GUESTBOOK',
+        action: 'bulletin', dialogue: '🛋️ [Guest Couch]: Every visitor gets the couch. Press A to see the Explorer Log & sign the guestbook!' },
+      { id: 'computerglowing', col: 12, row: 7, title: 'Command Deck PC', symbol: '💻', inspectPrompt: 'OPEN PC', action: 'computerglowing',
+        dialogue: '💻 [Command Deck]: Triple monitors running code. Press A to open the project files!' },
+      {
+        id: 'room-crochet', col: 3, row: 11, title: 'Yarn Basket', symbol: '🧶', inspectPrompt: 'READ',
+        dialogue: '🧶 [Yarn Basket]: Wishlist quest in progress. Press A.',
+        lore: [
+          '🧶 WISHLIST QUEST: learn to crochet. Current progress: one very wobbly scarf.',
+          "🧶 The scarf on the stool is attempt number one. It's… a scarf. Mostly.",
+        ],
+      },
+      {
+        id: 'room-reels', col: 4, row: 10, title: 'Creator Corner', symbol: '🎬', inspectPrompt: 'READ',
+        dialogue: '🎬 [Ring Light]: The reels studio. Press A.',
+        lore: [
+          '🎬 SIDE QUEST: make reels. The ring light is set up. The courage is loading…',
+          '🎬 Cooking, football, trips: the reels will be about whatever Raghav is up to.',
+        ],
+      },
+      { id: 'bed', col: 7, row: 11, title: 'Bed', symbol: '🛏️', inspectPrompt: 'REST', action: 'bed',
+        dialogue: '🛏️ [Bed]: Cozy and slightly unmade. Press A to rest and restore 100% energy.' },
+      {
+        id: 'room-poster', col: 14, row: 12, title: 'Football Poster', symbol: '⚽', inspectPrompt: 'READ',
+        dialogue: '⚽ [Poster]: A footballer mid-kick in blaugrana. Press A.',
+        lore: [
+          '⚽ Barça since forever. Messi is the reason.',
+          '⚽ The real pitch is outside: out the door, across the path, top right.',
+        ],
+      },
+      {
+        id: 'room-gaming', col: 14, row: 9, title: 'Gaming Nook', symbol: '🎮', inspectPrompt: 'READ',
+        dialogue: '🎮 [Gaming Nook]: TV, console and a phone on charge. Press A.',
+        lore: [
+          '🎮 On the phone: BGMI and Clash Royale. On the PC: FIFA, always FIFA.',
+          '🎮 House rule: one more match means at least three more matches.',
+        ],
+      },
+    ],
     warps: [
-      { col: 7, row: 13, dir: 'down', to: 'town', toCol: 3, toRow: 4, toDir: 'down', label: 'GO OUTSIDE' },
+      { col: 7, row: 4, dir: 'up', to: 'town', toCol: 3, toRow: 6, toDir: 'down', label: 'GO OUTSIDE' },
+      { col: 8, row: 4, dir: 'up', to: 'town', toCol: 3, toRow: 6, toDir: 'down', label: 'GO OUTSIDE' },
     ],
   },
 
   town: {
-    name: 'PIXEL TOWN', icon: '🌳', indoor: false,
-    ground: [
-      { tile: 'grass', col: 0, row: 0, w: 20, h: 15 },
-      { tile: 'path', col: 1, row: 4, w: 18, h: 2 },
-      { tile: 'path', col: 12, row: 6, w: 2, h: 7 },
-      { tile: 'path', col: 14, row: 11, w: 4, h: 2 },
+    name: 'THE NEIGHBOURHOOD', icon: '🌳',
+    background: '/town.webp',
+    grid: [
+      '####################', // 0  trees, roofs
+      '####################', // 1  house, terrace, pitch
+      '####################', // 2
+      '####################', // 3
+      '#######.############', // 4  house 1-5, motorcycle 6, terrace 8-11, pitch 12-19
+      '#######.############', // 5
+      '#............#######', // 6  path; fence + bench on the right
+      '#........##.........', // 7  path; chai stall 9-10
+      '##...###.##........#', // 8  bush, quest board 5-6, mailbox 7
+      '#.##.....##.....####', // 9  boulder 2-3, stools 9-10, tent 16-18
+      '#.##..##.##...######', // 10 bench 6-7, log 14-15
+      '#.##..##......##..##', // 11 parallel bars 6-7, log 14, campfire 15, bush 18
+      '#.....##.##........#', // 12 crash pad 1-5, bushes 9-10
+      '###########..#######', // 13 fence, path gap 11-12
+      '####################', // 14 hedge
     ],
-    props: [
-      ...OUTDOOR_BORDER,
-      { img: 'house-front', col: 2, row: 1, w: 3, h: 3, solid: true, bump: "🏠 Raghav's house. The door is right in the middle." },
-      { img: 'gym-front', col: 8, row: 1, w: 3, h: 3, solid: true, bump: '🧗 The climbing gym. You can smell the chalk from here.' },
-      { img: 'lab-front', col: 14, row: 1, w: 3, h: 3, solid: true, bump: '🧪 The projects lab. Something is compiling inside.' },
-      { img: 'pitch-gate', col: 15, row: 9, w: 3, h: 3, solid: true, bump: '⚽ The football pitch gate. Blaugrana stripes, of course.' },
-      { img: 'lamp', col: 6, row: 2, w: 1, h: 2, solid: true },
-      { img: 'lamp', col: 12, row: 2, w: 1, h: 2, solid: true },
-      { img: 'signpost', col: 11, row: 6, w: 1, h: 1, solid: true, bump: '🪧 A signpost. Stand next to it and press A to read.' },
-      { img: 'pond', col: 3, row: 8, w: 3, h: 3, solid: true, bump: '💧 A calm pond. Something round and white sits at the bottom. A lost football?' },
-      { img: 'bush', col: 9, row: 8, w: 1, h: 1, solid: true },
-      { img: 'bush', col: 10, row: 8, w: 1, h: 1, solid: true },
-      { img: 'bush', col: 1, row: 12, w: 1, h: 1, solid: true },
-      { img: 'flowers', col: 2, row: 7, w: 1, h: 1 },
-      { img: 'flowers', col: 7, row: 9, w: 1, h: 1 },
-      { img: 'flowers', col: 5, row: 12, w: 1, h: 1 },
-      { img: 'flowers', col: 17, row: 7, w: 1, h: 1 },
-      ...[2, 3, 4, 5, 6, 7].map(c => ({ img: 'fence', col: c, row: 13, w: 1, h: 1, solid: true })),
+    bumps: [
+      { col: 1, row: 0, w: 5, h: 6, text: "🏠 Raghav's house. The front door is in the middle." },
+      { col: 6, row: 4, w: 1, h: 2, text: '🏍️ His red motorcycle. Stand next to it and press A to ride.' },
+      { col: 8, row: 0, w: 4, h: 6, text: '🌙 The rooftop terrace. The stairs are on the right.' },
+      { col: 12, row: 0, w: 8, h: 7, text: '⚽ The neighbourhood pitch, fenced off. The 1v1 challenge is in front of the fence.' },
+      { col: 5, row: 8, w: 2, h: 1, text: '📌 The quest board. Stand below it and press A.' },
+      { col: 7, row: 8, w: 1, h: 1, text: '📮 A red post box.' },
+      { col: 9, row: 7, w: 2, h: 4, text: '☕ The chai stall. The best gossip in town happens here.' },
+      { col: 2, row: 9, w: 2, h: 3, text: '🧗 The boulder. Stand to its right and press A to climb.' },
+      { col: 16, row: 9, w: 3, h: 2, text: '⛺ A tent, pitched for the next trek.' },
     ],
-    spots: [
-      {
-        id: 'town-sign', col: 12, row: 6, title: 'Town Signpost', symbol: '🪧', inspectPrompt: 'READ SIGN',
-        dialogue: '🪧 [Signpost]: Press A to read.',
-        lore: [
-          "🪧 ← HOME (Raghav's room)   ↑ CLIMBING GYM   ↗ PROJECTS LAB   ↘ FOOTBALL PITCH",
-          '🪧 Welcome to Pixel Town. Population: Raghav, one cat, and you.',
-        ],
-      },
-    ],
-    warps: [
-      { col: 3, row: 4, dir: 'up', to: 'room', toCol: 7, toRow: 13, toDir: 'up', label: 'ENTER HOUSE' },
-      { col: 9, row: 4, dir: 'up', to: 'gym', toCol: 9, toRow: 13, toDir: 'up', label: 'ENTER GYM' },
-      { col: 15, row: 4, dir: 'up', to: 'lab', toCol: 9, toRow: 13, toDir: 'up', label: 'ENTER LAB' },
-      { col: 16, row: 12, dir: 'up', to: 'pitch', toCol: 9, toRow: 13, toDir: 'up', label: 'ENTER PITCH' },
-    ],
-  },
-
-  pitch: {
-    name: 'FOOTBALL PITCH', icon: '⚽', indoor: false, pitchLines: { col: 2, row: 3, w: 16, h: 9 },
-    ground: [
-      { tile: 'sideline', col: 0, row: 0, w: 20, h: 15 },
-      { tile: 'turf', col: 2, row: 3, w: 16, h: 9 },
-    ],
-    props: [
-      { img: 'jersey-frame', col: 2, row: 1, w: 1, h: 2, solid: true, bump: '🔟 A framed #10 shirt in red and dark blue.' },
-      { img: 'trophy-case', col: 4, row: 1, w: 2, h: 2, solid: true, bump: '🏆 A glass case full of shiny cups.' },
-      { img: 'goal', col: 8, row: 1, w: 4, h: 2, solid: true, bump: '🥅 The goal. The net is still swinging.' },
-      { img: 'ball-rack', col: 13, row: 1, w: 1, h: 2, solid: true, bump: '⚽ A rack of match balls.' },
-      { img: 'scoreboard', col: 15, row: 1, w: 3, h: 2, solid: true, bump: '📟 The scoreboard.' },
-      { img: 'bench', col: 2, row: 13, w: 3, h: 1, solid: true, bump: '🪑 The home dugout.' },
-      { img: 'bench', col: 14, row: 13, w: 3, h: 1, solid: true, bump: '🪑 The away dugout.' },
-      // invisible edge: the pitch is open-air but the map still needs a boundary
-      ...Array.from({ length: 20 }, (_, c) => ({ col: c, row: 0, w: 1, h: 1, solid: true })),
-      ...Array.from({ length: 20 }, (_, c) => ({ col: c, row: 14, w: 1, h: 1, solid: true })),
-      ...Array.from({ length: 13 }, (_, r) => ({ col: 0, row: r + 1, w: 1, h: 1, solid: true })),
-      ...Array.from({ length: 13 }, (_, r) => ({ col: 19, row: r + 1, w: 1, h: 1, solid: true })),
+    zones: [
+      { id: 'park', name: 'CALISTHENICS PARK', icon: '🏋️', col: 1, row: 9, w: 7, h: 4 },
+      { id: 'chai', name: 'CHAI STALL', icon: '☕', col: 8, row: 8, w: 4, h: 3 },
+      { id: 'camp', name: 'CAMP CORNER', icon: '⛺', col: 13, row: 9, w: 6, h: 4 },
+      { id: 'pitchside', name: 'PITCHSIDE', icon: '⚽', col: 13, row: 7, w: 6, h: 2 },
     ],
     spots: [
+      { id: 'bike', col: 7, row: 5, title: 'Red Motorcycle', symbol: '🏍️', inspectPrompt: 'RIDE', action: 'bike',
+        dialogue: '🏍️ [Motorcycle]: Tuned and ready. Press A to start the lap time trial!' },
       {
-        id: 'pitch-jersey', col: 2, row: 3, title: 'The #10 Shirt', symbol: '🔟', inspectPrompt: 'READ',
-        dialogue: "🔟 [#10 Shirt]: Raghav's favourite player wore this number. Press A to read.",
+        id: 'town-rooftop', col: 12, row: 6, title: 'Rooftop Bench', symbol: '🌙', inspectPrompt: 'READ',
+        dialogue: '🌙 [Rooftop]: A two-seater bench under string lights. Press A.',
         lore: [
-          '🔟 Leo Messi: first-team debut for Barcelona in 2004, left in 2021.',
-          '🔟 672 goals for the club, more than anyone in its history.',
-          "🔟 Eight Ballon d'Or awards. Raghav has watched every highlight reel at least twice.",
+          '🌙 The best view in the neighbourhood. Great for sunsets, better for stars.',
+          '🌙 Two seats. Only one ever gets used.',
+          '🌙 Someday the other seat gets a story too.',
         ],
       },
       {
-        id: 'pitch-trophies', col: 4, row: 3, title: 'Trophy Cabinet', symbol: '🏆', inspectPrompt: 'READ',
-        dialogue: '🏆 [Trophy Cabinet]: Press A to look closer.',
+        id: 'town-quest', col: 6, row: 9, title: 'Quest Board', symbol: '📌', inspectPrompt: 'READ',
+        dialogue: '📌 [Quest Board]: One notice is pinned right in the middle. Press A.',
         lore: [
-          '🏆 2009: Barça win six trophies in one calendar year. Nobody had done that before.',
-          '🏆 2015: another treble, with Messi, Suárez and Neymar up front.',
-          "🏆 The shelf at the bottom is for Raghav's own trophies. It is still being dusted.",
+          '📌 PLAYER 2 WANTED. Must enjoy street food, late talks and losing at FIFA.',
+          '📌 First-date quests: a beginner climbing session, a chai crawl, a match night.',
+          '📌 Green flags: curiosity, good music taste, laughing at your own jokes.',
+          '📌 To apply: the red post box is right next to this board.',
         ],
       },
       {
-        id: 'pitch-scoreboard', col: 16, row: 3, title: 'Scoreboard', symbol: '📟', inspectPrompt: 'READ',
-        dialogue: '📟 [Scoreboard]: Stuck on one famous score. Press A.',
+        id: 'town-mailbox', col: 8, row: 8, title: 'Post Box', symbol: '📮', inspectPrompt: 'SEND',
+        dialogue: '📮 [Post Box]: Want to say hi? Press A.',
         lore: [
-          '📟 BARÇA 6 – 1 PSG. 8 March 2017, the night of La Remontada.',
-          '📟 4–0 down from the first leg. Sergi Roberto scored the sixth in the 95th minute.',
+          '📮 Letters go straight to Raghav. (Contact link coming soon.)',
         ],
       },
       {
-        id: 'tacticboard', col: 13, row: 3, title: '1v1 Challenge', symbol: '⚽', inspectPrompt: 'CHALLENGE 1V1',
-        dialogue: '⚽ [Match Balls]: Fancy a 1v1 against Raghav? Press A to pick a difficulty and kick off!',
-        action: 'tacticboard',
-      },
-      {
-        id: 'pitch-bench', col: 3, row: 12, title: 'Home Dugout', symbol: '🪑', inspectPrompt: 'READ',
-        dialogue: '🪑 [Dugout]: Press A to read the names scratched into the bench.',
+        id: 'town-chai', col: 11, row: 9, title: 'Chai Stall', symbol: '☕', inspectPrompt: 'READ',
+        dialogue: '☕ [Chai Stall]: Plastic stools, cutting chai, the boys. Press A.',
         lore: [
-          '🪑 "RAGHAV was here". He never stays on the bench for long.',
-          '🪑 Five-a-side rule #1: whoever brings the ball picks the teams.',
+          '☕ MAIN QUEST: roaming with the boys. Every plan starts here and goes nowhere near the plan.',
+          '☕ Order: one cutting chai, one samosa, three hours of talking.',
         ],
       },
+      { id: 'bouldering', col: 4, row: 10, title: 'Climbing Boulder', symbol: '🧗', inspectPrompt: 'CLIMB', action: 'bouldering',
+        dialogue: '🧗 [Boulder]: SIDE QUEST: tried climbing once, loved it. Press A to climb!' },
+      {
+        id: 'town-workout', col: 5, row: 11, title: 'Calisthenics Bars', symbol: '🏋️', inspectPrompt: 'READ',
+        dialogue: '🏋️ [Bars]: Pull-up bars and dips. Press A.',
+        lore: [
+          '🏋️ Workouts happen randomly and intensely, usually after watching one motivational video.',
+          '🏋️ Current goal: clean muscle-ups. Current reality: very clean pull-ups.',
+        ],
+      },
+      { id: 'tacticboard', col: 16, row: 7, title: '1v1 Challenge', symbol: '⚽', inspectPrompt: 'CHALLENGE 1V1', action: 'tacticboard',
+        dialogue: '⚽ [Pitch]: Fancy a 1v1 against Raghav? Press A to pick a difficulty and kick off!' },
+      {
+        id: 'town-dugout', col: 14, row: 7, title: 'Pitchside Bench', symbol: '🔟', inspectPrompt: 'READ',
+        dialogue: '🔟 [Bench]: Someone carved a 10 into it. Press A.',
+        lore: [
+          "🔟 Leo Messi: Barcelona from 2004 to 2021, the club's all-time top scorer with 672 goals.",
+          '🔟 8 March 2017: Barça 6–1 PSG. Down 4–0 from the first leg, Sergi Roberto scored the sixth in the 95th minute.',
+          '🔟 Every weekend game here ends with someone claiming they did a Messi.',
+        ],
+      },
+      { id: 'trekking', col: 17, row: 11, title: 'Camp Corner', symbol: '⛺', inspectPrompt: 'READ DIARY', action: 'trekking',
+        dialogue: '⛺ [Camp]: Tent, campfire and the travel scrapbook. Press A to open it!' },
     ],
     warps: [
-      { col: 9, row: 13, dir: 'down', to: 'town', toCol: 16, toRow: 12, toDir: 'down', label: 'BACK TO TOWN' },
-    ],
-  },
-
-  gym: {
-    name: 'BOULDER GYM', icon: '🧗', indoor: true,
-    ground: [{ tile: 'gym', col: 0, row: 0, w: 20, h: 15 }],
-    props: [
-      ...[2, 4, 6, 8, 10, 12, 14, 16].map(c => ({
-        img: 'climb-panel', col: c, row: 1, w: 2, h: 2, solid: true,
-        bump: '🧗 A wall of coloured holds. Stand on the mat and press A to climb.',
-      })),
-      ...[2, 4, 6, 8, 10, 12, 14, 16].map(c => ({ img: 'crash-mat', col: c, row: 3, w: 2, h: 1 })),
-      { img: 'rope', col: 18, row: 1, w: 1, h: 2, solid: true, bump: '🪢 A top rope. Not today.' },
-      { img: 'chalk-bucket', col: 3, row: 7, w: 1, h: 1, solid: true, bump: '🤍 A bucket of chalk.' },
-      { img: 'gym-sign', col: 13, row: 11, w: 4, h: 1, solid: true, bump: '🪧 The grade board.' },
-    ],
-    spots: [
-      {
-        id: 'bouldering', col: 9, row: 3, title: 'Main Boulder Wall', symbol: '🧗', inspectPrompt: 'CLIMB',
-        dialogue: '🧗 [Main Wall]: Fresh route set today. Press A to start climbing!',
-        action: 'bouldering',
-      },
-      {
-        id: 'gym-hampi', col: 4, row: 3, title: 'Hampi Replica', symbol: '🪨', inspectPrompt: 'READ',
-        dialogue: '🪨 [Replica Panel]: A copy of a granite problem from Hampi. Press A.',
-        lore: [
-          "🪨 Hampi: a boulder field full of granite, and Raghav's favourite place to climb.",
-          '🪨 This panel copies a V5 he topped there. The real rock hurts more.',
-        ],
-      },
-      {
-        id: 'gym-chalk', col: 3, row: 8, title: 'Chalk Bucket', symbol: '🤍', inspectPrompt: 'CHALK UP',
-        dialogue: '🤍 [Chalk]: Dry hands, better grip. Press A.',
-        lore: [
-          '🤍 You chalk up. Your hands look very serious now.',
-          '🤍 Rule of the gym: brush the holds when you are done.',
-        ],
-      },
-      {
-        id: 'gym-grades', col: 14, row: 10, title: 'Grade Board', symbol: '🪧', inspectPrompt: 'READ',
-        dialogue: '🪧 [Grade Board]: The V-scale explained. Press A.',
-        lore: [
-          '🪧 V0 is where everyone starts. Each number up is a real step harder.',
-          "🪧 Raghav's rule: one new problem every session, even an easy one.",
-        ],
-      },
-    ],
-    warps: [
-      { col: 9, row: 13, dir: 'down', to: 'town', toCol: 9, toRow: 4, toDir: 'down', label: 'BACK TO TOWN' },
-    ],
-  },
-
-  lab: {
-    name: 'PROJECTS LAB', icon: '🧪', indoor: true,
-    ground: [{ tile: 'lab', col: 0, row: 0, w: 20, h: 15 }],
-    props: [
-      { img: 'server-rack', col: 2, row: 1, w: 1, h: 2, solid: true, bump: '🗄️ Server racks humming away.' },
-      { img: 'server-rack', col: 3, row: 1, w: 1, h: 2, solid: true, bump: '🗄️ Server racks humming away.' },
-      { img: 'workbench', col: 5, row: 1, w: 2, h: 2, solid: true, bump: '🔧 A workbench covered in cables.' },
-      { img: 'terminal', col: 8, row: 1, w: 2, h: 2, solid: true, bump: '💻 The main terminal.' },
-      { img: 'whiteboard', col: 11, row: 1, w: 3, h: 2, solid: true, bump: '📋 A whiteboard full of arrows.' },
-      { img: 'server-rack', col: 16, row: 1, w: 1, h: 2, solid: true, bump: '🗄️ Server racks humming away.' },
-      { img: 'server-rack', col: 17, row: 1, w: 1, h: 2, solid: true, bump: '🗄️ Server racks humming away.' },
-      { img: 'project-pedestal', col: 4, row: 6, w: 1, h: 2, solid: true, bump: '🔮 A glowing project display.' },
-      { img: 'project-pedestal', col: 9, row: 6, w: 1, h: 2, solid: true, bump: '🏡 A glowing project display.' },
-      { img: 'project-pedestal', col: 14, row: 6, w: 1, h: 2, solid: true, bump: '⚽ A glowing project display.' },
-    ],
-    spots: [
-      {
-        id: 'computerglowing', col: 8, row: 3, title: 'Main Terminal', symbol: '💻', inspectPrompt: 'OPEN PC',
-        dialogue: '💻 [Main Terminal]: Every project in one place. Press A to open.',
-        action: 'computerglowing',
-      },
-      {
-        id: 'lab-whiteboard', col: 12, row: 3, title: 'Idea Whiteboard', symbol: '📋', inspectPrompt: 'READ',
-        dialogue: '📋 [Whiteboard]: Press A to read the scribbles.',
-        lore: [
-          '📋 "Ship small, ship often." Underlined three times.',
-          '📋 A half-erased plan for more maps. You are standing in one of them.',
-        ],
-      },
-      {
-        id: 'project:scraper', col: 4, row: 8, title: 'Jujutsu Stock Scraper', symbol: '🔮', inspectPrompt: 'VIEW PROJECT',
-        dialogue: '🔮 [Project]: Jujutsu Stock Scraper. Press A to open it.', action: 'project:scraper',
-      },
-      {
-        id: 'project:rpg', col: 9, row: 8, title: 'Cozy RPG Room Engine', symbol: '🏡', inspectPrompt: 'VIEW PROJECT',
-        dialogue: '🏡 [Project]: The engine running this world. Press A to open it.', action: 'project:rpg',
-      },
-      {
-        id: 'project:tactics', col: 14, row: 8, title: 'UEFA Tactics Backtracker', symbol: '⚽', inspectPrompt: 'VIEW PROJECT',
-        dialogue: '⚽ [Project]: UEFA Tactics Backtracker. Press A to open it.', action: 'project:tactics',
-      },
-    ],
-    warps: [
-      { col: 9, row: 13, dir: 'down', to: 'town', toCol: 15, toRow: 4, toDir: 'down', label: 'BACK TO TOWN' },
+      { col: 3, row: 6, dir: 'up', to: 'room', toCol: 7, toRow: 5, toDir: 'down', label: 'GO HOME' },
     ],
   },
 };
 
-// Indoor maps get a solid wall ring; outdoor maps are closed off by solid
-// border props (trees on the town, invisible edges on the pitch). Prop rects
-// marked solid block every cell they cover.
 function buildSolid(def) {
   const solid = new Set();
-  if (def.indoor) {
-    for (let c = 0; c < MAP_COLS; c++) { solid.add(`${c},0`); solid.add(`${c},${MAP_ROWS - 1}`); }
-    for (let r = 0; r < MAP_ROWS; r++) { solid.add(`0,${r}`); solid.add(`${MAP_COLS - 1},${r}`); }
-  }
-  def.props.forEach(p => {
-    if (!p.solid) return;
-    for (let c = p.col; c < p.col + p.w; c++) {
-      for (let r = p.row; r < p.row + p.h; r++) solid.add(`${c},${r}`);
-    }
+  def.grid.forEach((line, row) => {
+    if (line.length !== MAP_COLS) throw new Error(`map grid row ${row} has ${line.length} cells, want ${MAP_COLS}`);
+    [...line].forEach((ch, col) => { if (ch === '#') solid.add(`${col},${row}`); });
   });
+  if (def.grid.length !== MAP_ROWS) throw new Error(`map grid has ${def.grid.length} rows, want ${MAP_ROWS}`);
   return solid;
 }
 
 export const MAPS = Object.fromEntries(
-  Object.entries(MAP_DEFS).map(([id, def]) => [id, { id, ...def, solid: buildSolid(def) }])
+  Object.entries(MAP_DEFS).map(([id, def]) => [id, { id, ground: [], props: [], ...def, solid: buildSolid(def) }])
 );
 
 let activeMapId = 'room';
 export const setActiveMap = (id) => { activeMapId = id; };
 export const getActiveMapId = () => activeMapId;
 
+const solidOn = (mapId, col, row) =>
+  col < 0 || col >= MAP_COLS || row < 0 || row >= MAP_ROWS || MAPS[mapId].solid.has(`${col},${row}`);
+
+// The room's grid, whatever map is active (Raghav's NPC never leaves the room)
+export const isRoomTileSolid = (col, row) => solidOn('room', col, row);
+
+// Collision on the map the player is on now
+export const isTileSolid = (col, row) => solidOn(activeMapId, col, row);
+
+// Text for walking into furniture on the active map
+export function getFurnitureDialogue(col, row) {
+  const b = MAPS[activeMapId].bumps.find(z =>
+    col >= z.col && col < z.col + z.w && row >= z.row && row < z.row + z.h);
+  return b ? b.text : null;
+}
+
+// The banner zone containing (col,row) on the active map, if any
+export function getZoneAt(col, row) {
+  return MAPS[activeMapId].zones.find(z =>
+    col >= z.col && col < z.col + z.w && row >= z.row && row < z.row + z.h) || null;
+}
+
+export function getTileType(col, row) {
+  return isTileSolid(col, row) ? 'solid' : 'floor';
+}
+
 // The warp whose standing tile is (col,row) on the active map, if any
 export function getWarpAt(col, row) {
   return MAPS[activeMapId].warps.find(w => w.col === col && w.row === row) || null;
 }
+
+// Leftovers for tiled maps (none use them now; kept so MapLayers still works)
+export const tileUrl = (name) => `/maps/tiles/${name}.png`;
+export const propUrl = (name) => `/maps/props/${name}.png`;

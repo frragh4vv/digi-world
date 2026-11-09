@@ -556,7 +556,7 @@ body {
   height: 100%;
   position: relative;
   background-color: #2a1c10;
-  background-image: url('/room-overworld.webp');
+  background-image: url('/room.webp');
   background-size: 100% 100%;
   background-repeat: no-repeat;
   image-rendering: pixelated;
@@ -945,12 +945,10 @@ body {
 }
 
 /* ── Multi-map overworld (see MAPS in mapConfig.js) ─────────────────────── */
-.map-grid:not(.map-room) {
-  background-image: none;
-  background-color: #1d2a1a;
+.map-grid.map-town {
+  background-image: url('/town.webp');
+  background-color: #2f4a22;
 }
-.map-grid.map-gym { background-color: #2b2433; }
-.map-grid.map-lab { background-color: #12161f; }
 
 .map-ground {
   position: absolute;
