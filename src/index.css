@@ -913,7 +913,6 @@ body {
   .room-player { width: 34px !important; height: 34px !important; }
   .room-npc { width: 25px !important; height: 30px !important; }
   .room-cat { width: 20px !important; height: 20px !important; }
-  .room-ball { width: 16px !important; height: 16px !important; }
   .room-prompt {
     top: -30px !important;
     font-size: 0.48rem !important;
@@ -948,60 +947,6 @@ body {
 .map-grid.map-town {
   background-image: url('/town.webp');
   background-color: #2f4a22;
-}
-
-.map-ground {
-  position: absolute;
-  z-index: 0;
-  background-repeat: repeat;
-  image-rendering: pixelated;
-  pointer-events: none;
-}
-.ground-path { box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.12); }
-
-/* White pitch markings: outline, halfway line, centre circle */
-.pitch-lines {
-  position: absolute;
-  z-index: 0;
-  border: 2px solid rgba(255, 255, 255, 0.8);
-  pointer-events: none;
-  background:
-    linear-gradient(rgba(255, 255, 255, 0.8), rgba(255, 255, 255, 0.8)) center / 2px 100% no-repeat;
-}
-.pitch-lines::after {
-  content: '';
-  position: absolute;
-  left: 50%;
-  top: 50%;
-  width: 22%;
-  aspect-ratio: 1;
-  transform: translate(-50%, -50%);
-  border: 2px solid rgba(255, 255, 255, 0.8);
-  border-radius: 50%;
-}
-
-/* Indoor maps: a one-tile wall ring around the room */
-.map-walls {
-  position: absolute;
-  inset: 0;
-  z-index: 0;
-  pointer-events: none;
-  background:
-    linear-gradient(#4a3a5c, #2c2238) top / 100% calc(100% / 15) no-repeat,
-    linear-gradient(#2c2238, #1c1524) bottom / 100% calc(100% / 15) no-repeat,
-    linear-gradient(90deg, #2c2238, #3a2d4a) left / calc(100% / 20) 100% no-repeat,
-    linear-gradient(90deg, #3a2d4a, #2c2238) right / calc(100% / 20) 100% no-repeat;
-}
-.map-gym .map-walls { filter: hue-rotate(-20deg); }
-.map-lab .map-walls { filter: hue-rotate(160deg) saturate(0.7); }
-
-.map-prop {
-  position: absolute;
-  object-fit: contain;
-  object-position: center bottom;
-  image-rendering: pixelated;
-  pointer-events: none;
-  user-select: none;
 }
 
 /* Door arrows on each door's standing tile */
@@ -1040,10 +985,8 @@ body {
 }
 
 /* ── Night (7 pm – 6 am, visitor's clock) ───────────────────────────────── */
-/* Painted night art when it exists, otherwise a blue tint over the map */
-.map-room.has-night-art { background-image: url('/room-night.webp'); }
-.map-town.has-night-art { background-image: url('/town-night.webp'); }
-.map-grid.is-night:not(.has-night-art)::after {
+/* A blue tint over the map */
+.map-grid.is-night::after {
   content: '';
   position: absolute;
   inset: 0;

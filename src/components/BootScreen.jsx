@@ -1,9 +1,10 @@
 import React, { useEffect, useRef, useState } from 'react';
 
-// Assets worth having in cache before the first screen: the room art, the
-// dialogue scroll and every frame of the character sprite sheet.
+// Assets worth having in cache before the first screen: the room and town art,
+// the dialogue scroll and every frame of the character sprite sheet.
 const PRELOAD = [
-  '/room-overworld.webp',
+  '/room.webp',
+  '/town.webp',
   '/parchment-scroll.webp',
   ...[0, 1, 2, 3].flatMap(r => [0, 1, 2, 3].map(c => `/sprites/raghav_r${r}_c${c}.png`))
 ];

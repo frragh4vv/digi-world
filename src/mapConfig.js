@@ -8,6 +8,7 @@
 // spots:  the player stands on (col,row) and presses A/E.
 //         action = an existing activity id ('kitchen', 'bouldering', 'bike', ...)
 //         lore   = lines shown one per press
+//         link   = URL opened in a new tab on A/E
 // warps:  standing on (col,row) and walking `dir` (or pressing A/E) moves to
 //         map `to`, arriving at (toCol,toRow) facing toDir
 // bumps:  text shown when the player walks into a wall cell inside the rect
@@ -175,11 +176,10 @@ const MAP_DEFS = {
         ],
       },
       {
-        id: 'town-mailbox', col: 8, row: 8, title: 'Post Box', symbol: '📮', inspectPrompt: 'SEND',
-        dialogue: '📮 [Post Box]: Want to say hi? Press A.',
-        lore: [
-          '📮 Letters go straight to Raghav. (Contact link coming soon.)',
-        ],
+        id: 'town-mailbox', col: 8, row: 8, title: 'Post Box', symbol: '📮', inspectPrompt: 'SAY HI',
+        dialogue: '📮 [Post Box]: Letters go straight to Raghav. Press A to DM him on Instagram (@frraghavv).',
+        link: 'https://www.instagram.com/frraghavv/',
+        linkDone: '📮 Opened @frraghavv on Instagram in a new tab. Say hi!',
       },
       {
         id: 'town-chai', col: 11, row: 9, title: 'Chai Stall', symbol: '☕', inspectPrompt: 'READ',
@@ -230,12 +230,11 @@ function buildSolid(def) {
 }
 
 export const MAPS = Object.fromEntries(
-  Object.entries(MAP_DEFS).map(([id, def]) => [id, { id, ground: [], props: [], ...def, solid: buildSolid(def) }])
+  Object.entries(MAP_DEFS).map(([id, def]) => [id, { id, ...def, solid: buildSolid(def) }])
 );
 
 let activeMapId = 'room';
 export const setActiveMap = (id) => { activeMapId = id; };
-export const getActiveMapId = () => activeMapId;
 
 const solidOn = (mapId, col, row) =>
   col < 0 || col >= MAP_COLS || row < 0 || row >= MAP_ROWS || MAPS[mapId].solid.has(`${col},${row}`);
@@ -259,15 +258,7 @@ export function getZoneAt(col, row) {
     col >= z.col && col < z.col + z.w && row >= z.row && row < z.row + z.h) || null;
 }
 
-export function getTileType(col, row) {
-  return isTileSolid(col, row) ? 'solid' : 'floor';
-}
-
 // The warp whose standing tile is (col,row) on the active map, if any
 export function getWarpAt(col, row) {
   return MAPS[activeMapId].warps.find(w => w.col === col && w.row === row) || null;
 }
-
-// Leftovers for tiled maps (none use them now; kept so MapLayers still works)
-export const tileUrl = (name) => `/maps/tiles/${name}.png`;
-export const propUrl = (name) => `/maps/props/${name}.png`;

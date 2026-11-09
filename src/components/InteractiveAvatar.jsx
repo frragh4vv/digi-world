@@ -9,14 +9,11 @@ import {
   MAP_ROWS, 
   isTileSolid,
   isRoomTileSolid,
-  getTileType,
   getFurnitureDialogue,
   MAPS,
   setActiveMap,
   getWarpAt,
-  getZoneAt,
-  tileUrl,
-  propUrl
+  getZoneAt
 } from '../mapConfig';
 
 // ── Raghav NPC "mini-AI" ────────────────────────────────────────────────────
@@ -127,29 +124,7 @@ export const PANTS_COLORS = ['#2b4162', '#6c584c', '#1a1a24', '#dcd6cd', '#4f5d2
 const CREATION_ROW_SIZES = [5, 4, 4, 4, 4, 5, 5, 5, 1];
 const CREATION_START_ROW = 8;
 
-// Background colour for each floor zone, so prop/obstacle tiles can paint the
-// SAME floor as their surroundings instead of a dark box. Keep in sync with the
-// floor-type branches in the tile renderer below.
-const floorBgFor = (type, col, row) => {
-  switch (type) {
-    // Wood-plank base zones → transparent so the grid's wood-floor background shows
-    // behind props instead of a flat box.
-    case 'grass': return 'transparent';
-    case 'path': return 'transparent';
-    case 'restaurant-floor': return 'transparent';
-    case 'rug': return 'rgba(27, 23, 51, 0.55)';
-    // Textured zones → a representative colour (props mostly cover the tile).
-    case 'forest-floor': return '#1f6b2e';
-    case 'climbing-pad': return '#0d47a1';
-    case 'garage-floor': return '#6f6f73';
-    case 'soccer-turf': return '#2f7d33';
-    case 'manga-lounge': return '#c8a96a';
-    default: return 'transparent';
-  }
-};
-
 // 🔧 DEV-ONLY TILE NUMBERS ───────────────────────────────────────────────────
-const SHOW_TILE_NUMBERS = false;
 
 // Touch-first device (phone/tablet): prompts name the on-screen A button, not E
 const IS_TOUCH = typeof window !== 'undefined' && window.matchMedia?.('(hover: none) and (pointer: coarse)').matches;
@@ -302,60 +277,17 @@ const playSound = (type, force = false) => {
   }
 };
 
-// Ground tiles, props and spot rings for a map from MAPS (not the bedroom,
-// which is one painted background image)
+// Glowing rings on a map's activity spots (interactions only trigger when
+// standing on one, so visitors need to see where they are)
 function MapLayers({ map, nearId }) {
-  const pct = (v, total) => `${(v / total) * 100}%`;
-  return (
-    <>
-      {map.ground.map((g, i) => (
-        <div
-          key={`ground-${i}`}
-          className={`map-ground ground-${g.tile}`}
-          style={{
-            left: pct(g.col, MAP_COLS), top: pct(g.row, MAP_ROWS),
-            width: pct(g.w, MAP_COLS), height: pct(g.h, MAP_ROWS),
-            backgroundImage: `url('${tileUrl(g.tile)}')`,
-            // one texture repeat covers 2x2 tiles
-            backgroundSize: `${200 / g.w}% ${200 / g.h}%`
-          }}
-        />
-      ))}
-      {map.pitchLines && (
-        <div
-          className="pitch-lines"
-          style={{
-            left: pct(map.pitchLines.col, MAP_COLS), top: pct(map.pitchLines.row, MAP_ROWS),
-            width: pct(map.pitchLines.w, MAP_COLS), height: pct(map.pitchLines.h, MAP_ROWS)
-          }}
-        />
-      )}
-      {map.indoor && <div className="map-walls" />}
-      {map.props.filter(p => p.img).map((p, i) => (
-        <img
-          key={`prop-${i}`}
-          src={propUrl(p.img)}
-          alt=""
-          className="map-prop"
-          draggable={false}
-          onError={e => { e.currentTarget.style.visibility = 'hidden'; }}
-          style={{
-            left: pct(p.col, MAP_COLS), top: pct(p.row, MAP_ROWS),
-            width: pct(p.w, MAP_COLS), height: pct(p.h, MAP_ROWS),
-            zIndex: 2 + (p.row + p.h) * 10
-          }}
-        />
-      ))}
-      {map.spots.map(s => (
-        <div
-          key={`spot-${s.id}`}
-          className={`activity-marker${nearId === s.id ? ' active' : ''}`}
-          style={{ left: pct(s.col + 0.5, MAP_COLS), top: pct(s.row + 0.5, MAP_ROWS) }}
-          aria-hidden="true"
-        />
-      ))}
-    </>
-  );
+  return map.spots.map(s => (
+    <div
+      key={`spot-${s.id}`}
+      className={`activity-marker${nearId === s.id ? ' active' : ''}`}
+      style={{ left: `${((s.col + 0.5) / MAP_COLS) * 100}%`, top: `${((s.row + 0.5) / MAP_ROWS) * 100}%` }}
+      aria-hidden="true"
+    />
+  ));
 }
 
 export default function InteractiveAvatar() {
@@ -410,9 +342,7 @@ export default function InteractiveAvatar() {
   ];
   const [catSpot, setCatSpot] = useState(0);
   const [petCount, setPetCount] = useState(0);
-  const [roastCount, setRoastCount] = useState(0);
   const [raidCount, setRaidCount] = useState(0);
-  const [isRoasting, setIsRoasting] = useState(false);
 
   // Hands-on Handheld Arcade Portal System states
   const [activeGameStation, setActiveGameStation] = useState(null);
@@ -436,7 +366,6 @@ export default function InteractiveAvatar() {
   const [bikeSelected, setBikeSelected] = useState(false);
   const [selectedMotorbike, setSelectedMotorbike] = useState('shine'); // 'shine' | 'mt15'
   const [fsAIBikePos, setFsAIBikePos] = useState({ col: 50, row: 20 });
-  const [fsAIBikeCheckpoint, setFsAIBikeCheckpoint] = useState(1);
   const [playerLaps, setPlayerLaps] = useState(0);
   const [aiLaps, setAiLaps] = useState(0);
   const [motorbikeMatchEnd, setMotorbikeMatchEnd] = useState(false);
@@ -445,7 +374,6 @@ export default function InteractiveAvatar() {
   // Dedicated fullscreen game loops positions and states
   const [fsPlayerPos, setFsPlayerPos] = useState({ col: 20, row: 50 });
   const [fsBallPos, setFsBallPos] = useState({ col: 50, row: 50 });
-  const [fsGoaliePos, setFsGoaliePos] = useState(50);
   const [fsDirection, setFsDirection] = useState('down');
   const [fsFrame, setFsFrame] = useState(0);
 
@@ -516,25 +444,9 @@ export default function InteractiveAvatar() {
   const currentSectionIdRef = useRef(null);
   const lastSectionTimesRef = useRef({});
 
-  // ⚽ Soccer Ball continuous physics state
-  const [ballPos, setBallPos] = useState({ col: 15.0, row: 11.0 });
-  const [showGoalFlash, setShowGoalFlash] = useState(false);
-  
-  // Goalie NPC Y-axis sliding FSM coordinates
-  const [goalieRow, setGoalieRow] = useState(11.0);
-  const goalieDir = useRef(1); // 1 = down, -1 = up
-
-  // Biking loop racing states
+  // Overworld bike riding (faster walking)
   const [isRiding, setIsRiding] = useState(false);
-  const [lapTimer, setLapTimer] = useState(0.0);
-  const [showLapComplete, setShowLapComplete] = useState(false);
-  const [lastLapTime, setLastLapTime] = useState(0.0);
-  const activeCheckpoint = useRef(1); // 1, 2, 3
-  const isLapActive = useRef(false);
-  const lapStartTime = useRef(0);
 
-  // Raghav's Cyber Diner Food counter item state coordinates (Cleared: moved into interactive Kitchen!)
-  const [dinerFoods, setDinerFoods] = useState([]);
   const [showKitchen, setShowKitchen] = useState(false);
   const [cookingItem, setCookingItem] = useState(null);
   const [cookingProgress, setCookingProgress] = useState(0);
@@ -571,8 +483,6 @@ export default function InteractiveAvatar() {
   const konamiKeyHistory = useRef([]);
 
   // Soccer Ball Physics Refs
-  const ballCoords = useRef({ col: 15.0, row: 11.0 });
-  const ballVel = useRef({ col: 0, row: 0 });
 
   // Raghav signature colors for Raghav NPC
   const raghavColors = {
@@ -612,15 +522,6 @@ export default function InteractiveAvatar() {
   liveStatusRef.current = liveStatus;
   const liveSongRef = useRef(null);
   liveSongRef.current = liveSong;
-  // Painted night art, used when the file exists (see ART_PROMPTS.md)
-  const [nightArt, setNightArt] = useState({});
-  useEffect(() => {
-    ['room', 'town'].forEach(id => {
-      const img = new Image();
-      img.onload = () => setNightArt(prev => ({ ...prev, [id]: true }));
-      img.src = `/${id}-night.webp`;
-    });
-  }, []);
   const warpingRef = useRef(false);
   const loreIdxRef = useRef({});
   const stepAccumulator = useRef(0);
@@ -1418,6 +1319,19 @@ export default function InteractiveAvatar() {
             keysPressed.current['e'] = false;
             keysPressed.current[' '] = false;
           }
+          else if (near.link) {
+            // Runs a frame after the key/tap, which still counts as a user
+            // gesture; if a strict browser blocks the tab anyway, show the URL
+            // (no 'noopener' feature: it makes window.open return null even on
+            // success, so the opener is cut by hand instead)
+            const tab = window.open(near.link, '_blank');
+            if (tab) tab.opener = null;
+            setDialogueText(tab === null
+              ? `📮 Your browser blocked the new tab. Find Raghav at ${near.link.replace(/^https:\/\/(www\.)?/, '')}`
+              : (near.linkDone || near.dialogue));
+            keysPressed.current['e'] = false;
+            keysPressed.current[' '] = false;
+          }
           else if (near.id === 'music' && liveSongRef.current && !loreIdxRef.current.musicSongShown) {
             setDialogueText(`🎵 On repeat right now: ${liveSongRef.current.title}`);
             loreIdxRef.current.musicSongShown = true;
@@ -1662,7 +1576,7 @@ export default function InteractiveAvatar() {
     // isModalOpen must be a dependency: the loop reads it from this closure, and
     // if the loop was last rebuilt while a popup was open (e.g. the cat moved
     // meanwhile) it kept "seeing" the popup and froze the player after closing
-  }, [gameStarted, isModalOpen, isRiding, caffeineTimer, playerStats, catSpot, petCount, roastCount, raidCount, isRoasting]);
+  }, [gameStarted, isModalOpen, isRiding, caffeineTimer, playerStats, catSpot, petCount, raidCount]);
   // --- standalone ⚽ 1V1 SOCCER DUEL ARCADE PORTAL SYSTEM ---
   useEffect(() => {
     if (!showFullscreenSoccer) return;
@@ -2485,8 +2399,7 @@ export default function InteractiveAvatar() {
   const tiles = [];
   for (let r = 0; r < MAP_ROWS; r++) {
     for (let c = 0; c < MAP_COLS; c++) {
-      const type = getTileType(c, r);
-      tiles.push({ col: c, row: r, type });
+      tiles.push({ col: c, row: r });
     }
   }
 
@@ -2855,64 +2768,9 @@ export default function InteractiveAvatar() {
         ))}
       </div>
 
-      {/* Flashing GOAL!!! Retro Overlay */}
-      {showGoalFlash && (
-        <div style={{
-          position: 'absolute',
-          top: 0, left: 0, right: 0, bottom: 100,
-          background: 'rgba(0,0,0,0.6)',
-          zIndex: 99,
-          display: 'flex',
-          flexDirection: 'column',
-          alignItems: 'center',
-          justifyContent: 'center',
-          pointerEvents: 'none'
-        }}>
-          <h1 className="pixel-header" style={{
-            fontSize: '3rem',
-            color: 'var(--rpg-highlight)',
-            textShadow: '0 0 15px var(--rpg-accent), 0 0 30px var(--rpg-highlight)',
-            margin: 0,
-            animation: 'scale-up-goal 0.15s infinite alternate'
-          }}>
-            ⚽ GOAL!!!
-          </h1>
-          <p className="pixel-header" style={{ fontSize: '1.1rem', color: '#00ff66', marginTop: '10px' }}>
-            +1 STADIUM CHEERS GAINED!
-          </p>
-        </div>
-      )}
-
-      {/* Flashing Biking LAP COMPLETE!!! Retro Overlay */}
-      {showLapComplete && (
-        <div style={{
-          position: 'absolute',
-          top: 0, left: 0, right: 0, bottom: 100,
-          background: 'rgba(0,0,0,0.7)',
-          zIndex: 99,
-          display: 'flex',
-          flexDirection: 'column',
-          alignItems: 'center',
-          justifyContent: 'center',
-          pointerEvents: 'none'
-        }}>
-          <h1 className="pixel-header" style={{
-            fontSize: '2.5rem',
-            color: 'var(--rpg-highlight)',
-            textShadow: '0 0 15px var(--rpg-highlight)',
-            margin: 0
-          }}>
-            🚲 LAP COMPLETED!
-          </h1>
-          <p className="pixel-header" style={{ fontSize: '1.2rem', color: '#fff', marginTop: '10px' }}>
-            Time: {lastLapTime.toFixed(1)} seconds
-          </p>
-        </div>
-      )}
-
       {/* Grid Canvas */}
       <div 
-        className={`map-grid map-${mapId}${isNight ? ' is-night' : ''}${isNight && nightArt[mapId] ? ' has-night-art' : ''}`}
+        className={`map-grid map-${mapId}${isNight ? ' is-night' : ''}`}
         style={{
           gridTemplateColumns: `repeat(${MAP_COLS}, 1fr)`,
           gridTemplateRows: `repeat(${MAP_ROWS}, 1fr)`
@@ -2983,38 +2841,6 @@ export default function InteractiveAvatar() {
                 boxSizing: 'border-box'
               }}
             >
-              {/* Render Biking Checkpoint Loop post flags */}
-              {isRiding && activeCheckpoint.current === 1 && t.col === 2 && t.row === 10 && (
-                <div style={{ width: '32px', height: '32px', position: 'absolute', zIndex: 6 }}><PixelProp type="checkpoint" /></div>
-              )}
-              {isRiding && activeCheckpoint.current === 2 && t.col === 11 && t.row === 11 && (
-                <div style={{ width: '32px', height: '32px', position: 'absolute', zIndex: 6 }}><PixelProp type="checkpoint" /></div>
-              )}
-              {isRiding && activeCheckpoint.current === 3 && t.col === 17 && t.row === 9 && (
-                <div style={{ width: '32px', height: '32px', position: 'absolute', zIndex: 6 }}><PixelProp type="checkpoint" /></div>
-              )}
-
-              {/* Dev tile number overlay if enabled */}
-              {SHOW_TILE_NUMBERS && (
-                <div style={{
-                  position: 'absolute',
-                  top: 1,
-                  left: 1,
-                  fontSize: '8px',
-                  lineHeight: 1,
-                  fontFamily: 'monospace',
-                  fontWeight: 'bold',
-                  color: '#00ffff',
-                  background: 'rgba(0,0,0,0.75)',
-                  padding: '1px 3px',
-                  borderRadius: '2px',
-                  zIndex: 9999,
-                  pointerEvents: 'none',
-                  border: '1px solid rgba(0,255,255,0.4)'
-                }}>
-                  {idx}
-                </div>
-              )}
             </div>
           );
         })}
@@ -3170,13 +2996,6 @@ export default function InteractiveAvatar() {
               }}
             >
               ☕ BUFF: {caffeineTimer}s
-            </div>
-          )}
-
-          {/* 🍡 Marshmallow on a stick while roasting at the campfire */}
-          {isRoasting && (
-            <div className="animate-bob" style={{ position: 'absolute', top: '-16px', right: '-16px', width: '24px', height: '24px', zIndex: 14 }}>
-              <PixelProp type="marshmallow" />
             </div>
           )}
 
@@ -4090,7 +3909,6 @@ export default function InteractiveAvatar() {
 
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', background: '#000', padding: '10px 15px', borderBottom: '3px solid var(--rpg-highlight)' }}>
             <span className="pixel-header" style={{ fontSize: '0.75rem', color: 'var(--rpg-highlight)' }}>🏍️ 1V1 MOTORBIKE CHAMPIONSHIP</span>
-            <span className="pixel-header" style={{ fontSize: '0.75rem', color: '#fff' }}>LAP TIMER: {lapTimer}s</span>
             <span className="pixel-header" style={{ fontSize: '0.75rem', color: 'var(--rpg-text)' }}>YOU LAP: {playerLaps}/5 - AI LAP: {aiLaps}/5</span>
             <button 
               onClick={() => setShowFullscreenBiking(false)}
