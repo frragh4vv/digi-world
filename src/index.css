@@ -1051,3 +1051,42 @@ body {
   .live-status { max-width: 80%; top: 4px; left: 4px; }
   .live-status-line { font-size: 0.45rem; padding: 3px 7px; }
 }
+
+/* Character creator: preview column stays pinned on the left while the
+   option list scrolls, so every change is visible as it is made. */
+.creator-columns {
+  display: flex;
+  gap: 20px;
+  width: 100%;
+  max-width: 780px;
+  align-items: flex-start;
+}
+.creator-preview-panel {
+  width: 220px;
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  align-items: center;
+  position: sticky;
+  top: 0;
+  z-index: 2;
+}
+.creator-sprite-stage { width: 150px; height: 150px; }
+.creator-sprite-box { width: 112px; height: 112px; }
+.creator-options-panel {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+@media (max-width: 600px) {
+  .creator-columns { gap: 8px; }
+  .creator-preview-panel { width: 92px; gap: 6px; }
+  .creator-sprite-stage { width: 88px; height: 88px; }
+  .creator-sprite-box { width: 66px; height: 66px; }
+  .creator-preview-hint { display: none; }
+  .creator-preview-panel input { font-size: 1rem !important; padding: 3px 4px !important; }
+  .creator-start-btn { font-size: 0.5rem !important; padding: 8px 4px !important; }
+}

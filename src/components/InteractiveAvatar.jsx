@@ -2469,13 +2469,15 @@ export default function InteractiveAvatar() {
           </p>
         </div>
 
-        <div style={{ display: 'flex', gap: '20px', width: '100%', maxWidth: '780px', flexWrap: 'wrap', justifyContent: 'center' }}>
-          
-          {/* Left panel: Live Sprite Preview, Name & Quick Enter Button */}
-          <div style={{ width: '220px', display: 'flex', flexDirection: 'column', gap: '12px', alignItems: 'center' }}>
+        <div className="creator-columns">
+
+          {/* Left panel: Live Sprite Preview, Name & Quick Enter Button.
+              Sticky (see .creator-preview-panel) so the preview stays in view
+              while the options on the right scroll. */}
+          <div className="creator-preview-panel">
             {/* Light "stage" (see .sprite-stage) so dark hair / outfits stay visible */}
-            <div className="rpg-box sprite-stage" style={{ width: '150px', height: '150px', border: '3px solid var(--rpg-text)', boxShadow: '0 0 18px rgba(0,255,102,0.45)' }}>
-              <div style={{ width: '112px', height: '112px' }}>
+            <div className="rpg-box sprite-stage creator-sprite-stage" style={{ border: '3px solid var(--rpg-text)', boxShadow: '0 0 18px rgba(0,255,102,0.45)' }}>
+              <div className="creator-sprite-box">
                 <Sprite direction="down" frame={previewFrame} customColors={customColors} />
               </div>
             </div>
@@ -2483,7 +2485,7 @@ export default function InteractiveAvatar() {
             <p className="pixel-text" style={{ fontSize: '1.3rem', color: 'var(--rpg-highlight)', textAlign: 'center', margin: 0, fontWeight: 'bold' }}>
               {customName.trim() || 'Wanderer'}
             </p>
-            <p className="pixel-text" style={{ fontSize: '0.95rem', color: '#888', textAlign: 'center', margin: 0 }}>
+            <p className="pixel-text creator-preview-hint" style={{ fontSize: '0.95rem', color: '#888', textAlign: 'center', margin: 0 }}>
               Live preview · animates as you walk
             </p>
 
@@ -2516,7 +2518,7 @@ export default function InteractiveAvatar() {
             {/* Quick Action Start Button */}
             <button
               onClick={handleStartGame}
-              className="pixel-header animate-bob"
+              className="pixel-header animate-bob creator-start-btn"
               style={{
                 width: '100%',
                 marginTop: '4px',
@@ -2536,7 +2538,7 @@ export default function InteractiveAvatar() {
           </div>
 
           {/* Right panel: Customization Presets */}
-          <div style={{ flex: 1, minWidth: '290px', display: 'flex', flexDirection: 'column', gap: '12px' }}>
+          <div className="creator-options-panel">
 
             {/* 1. Hairstyle choices (Row 0) */}
             <div className="rpg-box" style={{ padding: '8px 12px', background: '#050508' }}>
@@ -3384,14 +3386,6 @@ export default function InteractiveAvatar() {
               </div>
             </div>
 
-            {/* RPG Stats allocator breakdown */}
-            <div style={{ border: '2px dashed #444', padding: '10px', background: '#07070c', fontSize: '1.3rem' }}>
-              <h4 className="pixel-header" style={{ fontSize: '0.65rem', margin: '0 0 6px 0', color: 'var(--rpg-highlight)' }}>STATS BREAKDOWN:</h4>
-              <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '3px' }}><span>💪 Stamina:</span> <span style={{ color: 'var(--rpg-text)' }}>{selectedGalleryProfile.stats.stamina} pts</span></div>
-              <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '3px' }}><span>🔍 Curiosity:</span> <span style={{ color: 'var(--rpg-text)' }}>{selectedGalleryProfile.stats.curiosity} pts</span></div>
-              <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '3px' }}><span>⚡ Reflexes:</span> <span style={{ color: 'var(--rpg-text)' }}>{selectedGalleryProfile.stats.reflexes} pts</span></div>
-              <div style={{ display: 'flex', justifyContent: 'space-between' }}><span>🧠 Intellect:</span> <span style={{ color: 'var(--rpg-text)' }}>{selectedGalleryProfile.stats.intellect} pts</span></div>
-            </div>
 
             {/* Full Guestbook review Pinned comment */}
             <div className="rpg-box" style={{ background: '#111', fontSize: '1.4rem', color: '#fff', padding: '12px', borderColor: 'var(--rpg-text)' }}>
