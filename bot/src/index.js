@@ -1,7 +1,7 @@
 import { Hono } from 'hono';
 import { cors } from 'hono/cors';
 import { Bot, InlineKeyboard, webhookCallback } from 'grammy';
-import { PRESETS, presetById, DURATIONS, expiryFor, parseCustom } from './presets.js';
+import { PRESETS, presetById, DURATIONS, expiryFor, parseCustom, parseNote } from './presets.js';
 
 // Cloudflare Worker for Raghav's live status.
 //   POST /telegram/webhook  Telegram updates (owner-only bot)
@@ -9,7 +9,7 @@ import { PRESETS, presetById, DURATIONS, expiryFor, parseCustom } from './preset
 //
 // Secrets (npx wrangler secret put): TELEGRAM_BOT_TOKEN, WEBHOOK_SECRET
 // Vars (wrangler.jsonc): OWNER_ID, ALLOWED_ORIGINS
-// KV keys: "status", "song", "pending" (half-finished /status flow, 10 min TTL)
+// KV keys: "status", "song", "note" (the sticky note on his desk), "pending" (half-finished /status flow, 10 min TTL)
 
 const PENDING_TTL = 600;
 
@@ -38,6 +38,8 @@ const HELP = [
   '/status pick a preset',
   '/custom <text> [for 3d|5h] write your own',
   '/song <title> | <link> set now playing (link optional)',
+  '/note Watching: Frieren write on the sticky note (one line each)',
+  '/note Watching: - rub that line out',
   '/now show what the site shows',
   '/clear remove the status',
   '/clearsong remove the song',
@@ -134,6 +136,17 @@ function createBot(env) {
     await ctx.reply(`🎵 Now playing on the site: ${title}${url ? '\n' + url : ''}`);
   });
 
+  bot.command('note', async ctx => {
+    const old = (await kvGet(kv, 'note'))?.lines || [];
+    const show = lines => lines.map(l => `${l.title}: ${l.text}`).join('\n') || '(empty)';
+    const raw = ctx.match.trim();
+    if (!raw) return ctx.reply(`📝 On the note now:\n${show(old)}\n\nChange it with /note Watching: Frieren`);
+    const { lines, error } = parseNote(raw, old);
+    if (error) return ctx.reply(error);
+    await kvPut(kv, 'note', { lines, since: Date.now() });
+    await ctx.reply(`📝 On the note now:\n${show(lines)}`);
+  });
+
   bot.command('now', async ctx => {
     const status = liveStatus(await kvGet(kv, 'status'));
     const song = await kvGet(kv, 'song');
@@ -176,9 +189,9 @@ app.use('/api/*', async (c, next) => {
 });
 
 app.get('/api/status', async c => {
-  const [status, song] = await Promise.all([kvGet(c.env.STATUS, 'status'), kvGet(c.env.STATUS, 'song')]);
+  const [status, song, note] = await Promise.all(['status', 'song', 'note'].map(key => kvGet(c.env.STATUS, key)));
   c.header('Cache-Control', 'public, max-age=30');
-  return c.json({ status: liveStatus(status), song: song || null });
+  return c.json({ status: liveStatus(status), song: song || null, note: note || null });
 });
 
 app.post('/telegram/webhook', c => {

@@ -3,20 +3,16 @@ import RPGStats from './components/RPGStats';
 import InteractiveAvatar from './components/InteractiveAvatar';
 import Sprite from './components/Sprite';
 import BootScreen from './components/BootScreen';
+import Joystick from './components/Joystick';
+import RotateGate, { useWrongWayUp } from './components/RotateGate';
+import { useContent } from './content';
 import { GameStateProvider, useGameState } from './components/GameStateContext';
 
 // ── Developer character file (the fun "inspect developer" screen) ──────────
 const DEV_COLORS = { hat: '#e53935', skin: '#ffb6c1', shirt: '#111111', pants: '#1e88e5', shoes: '#ffffff' };
-const DEV_SKILLS = [
-  { name: '⚛️ React Sorcery', val: 92, color: '#4fc3f7' },
-  { name: '🟢 Node.js Conjuring', val: 85, color: '#66bb6a' },
-  { name: '🐍 Python Scraping', val: 78, color: '#ffd54f' },
-  { name: '🧗 Bouldering (V5)', val: 70, color: '#ff8a65' },
-  { name: '⚽ Football IQ', val: 95, color: '#aed581' },
-  { name: '😴 Sleep Discipline', val: 12, color: '#ef5350' },
-];
 const DEV_STATUSES = [
-  '🧗 thinking about one more V5 problem…',
+  '🎮 looking for Player 2',
+  '🌽 looking for the nearest bhutta stall',
   '☕ caffeine buff active (stack ×3)',
   '📈 watching cursed stock indices',
   '⚽ replaying Messi highlights — for research',
@@ -47,9 +43,10 @@ function StatBar({ label, val, max = 100, color, delay = 0 }) {
 function DevCharacterCard() {
   const [frame, setFrame] = useState(0);
   const [statusIdx, setStatusIdx] = useState(0);
+  const { wins } = useContent();
   useEffect(() => {
     const walk = setInterval(() => setFrame(f => (f + 1) % 4), 240);
-    const status = setInterval(() => setStatusIdx(i => (i + 1) % DEV_STATUSES.length), 2600);
+    const status = setInterval(() => setStatusIdx(i => (i + 1) % DEV_STATUSES.length), 7000);
     return () => { clearInterval(walk); clearInterval(status); };
   }, []);
 
@@ -73,20 +70,13 @@ function DevCharacterCard() {
         </div>
       </div>
 
-      {/* Right: vitals, skills, buffs & debuffs */}
+      {/* Right: vitals, buffs & debuffs */}
       <div style={{ flex: 1, minWidth: '280px', display: 'flex', flexDirection: 'column', gap: '14px' }}>
         <div style={{ border: '2px dashed var(--rpg-text)', padding: '12px', background: '#09090f' }}>
           <h4 className="pixel-header" style={{ fontSize: '0.7rem', margin: '0 0 10px 0', color: 'var(--rpg-highlight)' }}>❤️ VITALS:</h4>
           <StatBar label="HP · Social Battery" val={75} color="#ef5350" />
           <StatBar label="MP · Caffeine Reserve" val={88} color="#4fc3f7" delay={120} />
           <StatBar label="XP · Level Progress" val={68} color="#66bb6a" delay={240} />
-        </div>
-
-        <div style={{ border: '2px dashed var(--rpg-text)', padding: '12px', background: '#09090f' }}>
-          <h4 className="pixel-header" style={{ fontSize: '0.7rem', margin: '0 0 10px 0', color: 'var(--rpg-highlight)' }}>⚔️ SKILL TREE:</h4>
-          {DEV_SKILLS.map((s, i) => (
-            <StatBar key={s.name} label={s.name} val={s.val} color={s.color} delay={i * 90} />
-          ))}
         </div>
 
         <div style={{ display: 'flex', gap: '12px', flexWrap: 'wrap' }}>
@@ -107,7 +97,7 @@ function DevCharacterCard() {
         <div style={{ border: '2px solid var(--rpg-highlight)', padding: '10px', background: '#0a0a12' }}>
           <h4 className="pixel-header" style={{ fontSize: '0.6rem', margin: '0 0 8px 0', color: 'var(--rpg-highlight)' }}>🏆 NOTABLE ACHIEVEMENTS:</h4>
           <div className="pixel-text" style={{ fontSize: '1.1rem', color: '#ddd', lineHeight: 1.6 }}>
-            🥾 GR20 Corsica Finisher (180km) · 🧗 V5 Sender, Hampi Granite · ⚽ Unlicensed UEFA Tactics Oracle · 🕹️ Shipped this very overworld
+            {wins.map(w => <div key={w.id}>🏅 {w.title}{w.text && <span style={{ color: '#9a9aa8' }}> · {w.text}</span>}</div>)}
           </div>
         </div>
       </div>
@@ -121,7 +111,7 @@ const inventoryItems = [
     id: 'profile',
     title: 'Character: Raghav',
     mainImg: '/profile.webp',
-    desc: 'The developer candidate NPC. Class: Chaotic Co-Pilot. Stats: +15 Hyperfixation, +80 Bouldering Enthusiasm, -10 Sleep Discipline. A software engineer who loves converting normal web components into immersive retro games.',
+    desc: 'The developer candidate NPC. Class: Chaotic Co-Pilot. Stats: +15 Hyperfixation, +80 Corn Enthusiasm, -10 Sleep Discipline. A software engineer who loves converting normal web components into immersive retro games.',
     attributes: [
       { name: 'HP (Social Battery)', val: '75 / 100' },
       { name: 'EXP (Age Level)', val: 'Level 20+' },
@@ -158,11 +148,11 @@ const inventoryItems = [
     id: 'trekking',
     title: 'Travel Diary & Scrapbook',
     mainImg: '/trekking.webp',
-    desc: 'Raghav\'s personal travel scrapbook detailing alpine treks, historical temple trails in Kyoto, high-friction sandstone blocks in Hampi, and monsoons in the Western Ghats. A living collection of travel memories and climbing logs.',
+    desc: 'Raghav\'s trek log: forts, forests and fog in the Sahyadris, plus the time he got lost on Tandulwadi.',
     attributes: [
-      { name: 'Travel Journeys', val: 'Corsica, Hampi, Tokyo' },
-      { name: 'Altitude Scaled', val: '2,700m+ Peaks' },
-      { name: 'Passions Detailed', val: 'Climbing, Hiking, Lore' }
+      { name: 'Hardest Trek', val: 'Harishchandragad' },
+      { name: 'Countries Visited', val: '1 (broke)' },
+      { name: 'Sense of Direction', val: '-10' }
     ],
     gallery: ['/trekking.webp', '/trekking_2.webp']
   },
@@ -221,7 +211,9 @@ function GameConsole() {
   const selectedItem = inventoryItems.find(item => item.id === activeItemId);
 
   const [startTab, setStartTab] = useState('stats'); // 'stats' | 'guide'
+  const [touchScreen] = useState(() => window.matchMedia('(pointer: coarse)').matches);
   const [booting, setBooting] = useState(true); // handheld power-on screen
+  const wrongWayUp = useWrongWayUp(); // the boot waits until the phone is turned
 
   useEffect(() => {
     const handleGlobalKey = (e) => {
@@ -253,6 +245,7 @@ function GameConsole() {
 
   return (
     <div className="console-layout">
+      <RotateGate />
       {/* Handheld Console Screen Chassis */}
       <div className="handheld-container">
         
@@ -267,7 +260,7 @@ function GameConsole() {
           <p className="pixel-text" style={{ fontSize: 'clamp(0.95rem, 3.2vw, 1.2rem)', color: '#9aa0b0', margin: 0, lineHeight: 1.4 }}>
             Walk around my bedroom overworld! <br className="hide-desktop" />
             <span className="hint-keyboard">[WASD / Arrows to walk · E to inspect · Esc to close · P / START for menu]</span>
-            <span className="hint-touch">[D-pad to walk · A to inspect · B to close · START for menu]</span>
+            <span className="hint-touch">[Joystick to walk · A to inspect · B to close · START for menu]</span>
           </p>
         </header>
 
@@ -276,27 +269,31 @@ function GameConsole() {
           <div className="game-viewport">
             <div className="crt-scanline" />
             <InteractiveAvatar />
-            {booting && <BootScreen onDone={() => setBooting(false)} />}
+            {booting && !wrongWayUp && <BootScreen onDone={() => setBooting(false)} />}
           </div>
 
           {/* Handheld Physical Controls */}
           <div className="console-controls">
-            {/* D-Pad */}
-            <div className="d-pad">
-              <button {...holdKey('ArrowUp')} className="d-pad-btn d-pad-up" aria-label="Up">
-                ▲
-              </button>
-              <button {...holdKey('ArrowLeft')} className="d-pad-btn d-pad-left" aria-label="Left">
-                ◀
-              </button>
-              <div className="d-pad-center"></div>
-              <button {...holdKey('ArrowRight')} className="d-pad-btn d-pad-right" aria-label="Right">
-                ▶
-              </button>
-              <button {...holdKey('ArrowDown')} className="d-pad-btn d-pad-down" aria-label="Down">
-                ▼
-              </button>
-            </div>
+            {/* Touch screens get a thumb stick, everything else the D-pad */}
+            {touchScreen ? (
+              <Joystick onKey={simulateKeyEvent} />
+            ) : (
+              <div className="d-pad">
+                <button {...holdKey('ArrowUp')} className="d-pad-btn d-pad-up" aria-label="Up">
+                  ▲
+                </button>
+                <button {...holdKey('ArrowLeft')} className="d-pad-btn d-pad-left" aria-label="Left">
+                  ◀
+                </button>
+                <div className="d-pad-center"></div>
+                <button {...holdKey('ArrowRight')} className="d-pad-btn d-pad-right" aria-label="Right">
+                  ▶
+                </button>
+                <button {...holdKey('ArrowDown')} className="d-pad-btn d-pad-down" aria-label="Down">
+                  ▼
+                </button>
+              </div>
+            )}
 
             {/* Center: SOUND + START pill buttons. The SOUND pill is portalled
                 into #console-sound-slot by InteractiveAvatar (owns the audio) */}

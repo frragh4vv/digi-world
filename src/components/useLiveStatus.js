@@ -7,7 +7,7 @@ const STATUS_URL = import.meta.env.VITE_STATUS_URL;
 const REFRESH_MS = 2 * 60 * 1000;
 
 export function useLiveStatus() {
-  const [data, setData] = useState({ status: null, song: null });
+  const [data, setData] = useState({ status: null, song: null, note: null });
 
   useEffect(() => {
     if (!STATUS_URL) return;
@@ -17,7 +17,7 @@ export function useLiveStatus() {
         const res = await fetch(`${STATUS_URL.replace(/\/$/, '')}/api/status`);
         if (!res.ok) return;
         const json = await res.json();
-        if (!cancelled) setData({ status: json.status || null, song: json.song || null });
+        if (!cancelled) setData({ status: json.status || null, song: json.song || null, note: json.note || null });
       } catch {
         // offline or Worker down: keep the last known status
       }

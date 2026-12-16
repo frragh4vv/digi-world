@@ -52,3 +52,21 @@ export function parseCustom(input, now = Date.now()) {
   const ms = m[2].toLowerCase() === 'h' ? n * 3600e3 : n * 86400e3;
   return { text: input.slice(0, m.index).trim(), until: now + ms };
 }
+
+// "/note Watching: Frieren" (one "Label: text" per line) applied to the lines
+// already on the sticky note. "Label: -" removes that line.
+const NOTE_LINES = 6;
+export function parseNote(raw, old = []) {
+  let lines = [...old];
+  for (const row of raw.split('\n').map(r => r.trim()).filter(Boolean)) {
+    const m = /^([^:]{1,24}):\s*(.+)$/.exec(row);
+    if (!m) return { error: `Write it as "Label: text", like "Watching: Frieren". I didn't get: ${row.slice(0, 60)}` };
+    const title = m[1].trim(), text = m[2].trim().slice(0, 100);
+    const i = lines.findIndex(l => l.title.toLowerCase() === title.toLowerCase());
+    if (text === '-') lines = lines.filter((_, j) => j !== i);
+    else if (i >= 0) lines[i] = { title, text };
+    else lines.push({ title, text });
+  }
+  if (lines.length > NOTE_LINES) return { error: `The note fits ${NOTE_LINES} lines. Remove one first, like "/note ${lines[0].title}: -"` };
+  return { lines };
+}

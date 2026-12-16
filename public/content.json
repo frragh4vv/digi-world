@@ -1,0 +1,641 @@
+{
+  "scrapbook": [
+    {
+      "id": "5386bac4-57a2-4482-a29a-c8352158e6be",
+      "type": "trip",
+      "title": "Patnitop",
+      "text": "A hill town in Jammu, all pine trees and cold air at about 2,000 metres.",
+      "lat": "33.09",
+      "lon": "75.33",
+      "photos": []
+    },
+    {
+      "id": "b0a59ba6-fa91-4b6e-8d40-d629ae831487",
+      "type": "trip",
+      "title": "Vaishno Devi",
+      "text": "Mata ne bulaya hai. A long walk up from Katra, and \"Jai Mata Di\" from strangers the whole way.",
+      "lat": "33.03",
+      "lon": "74.95",
+      "photos": []
+    },
+    {
+      "id": "54bade4d-7981-42c6-a92f-f8963b881b61",
+      "type": "trip",
+      "title": "Atal Tunnel",
+      "text": "Nine kilometres through a mountain, more than 3,000 metres up. In on the Manali side, out in Lahaul, a different world.",
+      "lat": "32.36",
+      "lon": "77.13",
+      "photos": []
+    },
+    {
+      "id": "ad250da3-4ba1-4674-ab6e-e5b15e262fa6",
+      "type": "trip",
+      "title": "Manali",
+      "text": "Mountains, river, maggi. The holy trinity.",
+      "lat": "32.24",
+      "lon": "77.19",
+      "photos": []
+    },
+    {
+      "id": "443af0bf-83fa-4f82-abb2-0f899292c2db",
+      "type": "trip",
+      "title": "Kasol",
+      "text": "Parvati valley. A river on one side, cafes on the other, and nobody in a hurry.",
+      "lat": "32.01",
+      "lon": "77.31",
+      "photos": []
+    },
+    {
+      "id": "4df1ece4-f79c-4074-88e1-3e98cfc66221",
+      "type": "trip",
+      "title": "Amritsar",
+      "text": "The Golden Temple. Come for the peace, stay for the langar.",
+      "lat": "31.62",
+      "lon": "74.88",
+      "photos": []
+    },
+    {
+      "id": "fb9ea2bf-ad74-409e-ac8d-59f8eeb38786",
+      "type": "trip",
+      "title": "Shimla",
+      "text": "Mall Road, the Ridge and a toy train. Guard your snacks, the monkeys are professionals.",
+      "lat": "31.1",
+      "lon": "77.17",
+      "photos": []
+    },
+    {
+      "id": "93a56136-5e98-4396-ba35-72a45bb10cf6",
+      "type": "trip",
+      "title": "Hanumangarh",
+      "text": "North Rajasthan, where a fort sits in the middle of town and the desert starts thinking about it.",
+      "lat": "29.58",
+      "lon": "74.33",
+      "photos": []
+    },
+    {
+      "id": "1e21ed1e-1020-4aac-89fd-d60a053415af",
+      "type": "trip",
+      "title": "Rajgarh",
+      "text": "My hometown. Every other pin on this map is a trip. This one is home.",
+      "lat": "28.64",
+      "lon": "75.38",
+      "photos": []
+    },
+    {
+      "id": "c97593c0-a41d-46f0-9e1f-3be2f55dd395",
+      "type": "trip",
+      "title": "Delhi, new and old",
+      "text": "Two cities in one. New Delhi for the wide roads, Old Delhi for the food, both for the traffic.",
+      "lat": "28.65",
+      "lon": "77.23",
+      "photos": []
+    },
+    {
+      "id": "e470e239-46d0-4f54-9bee-56fa2edcaa18",
+      "type": "trip",
+      "title": "Salasar Balaji",
+      "text": "The Hanuman temple where Balaji has a beard and a moustache. Jai Bajrangbali.",
+      "lat": "27.72",
+      "lon": "74.72",
+      "photos": []
+    },
+    {
+      "id": "15c1692a-d37d-4625-ab75-f8a75f58498e",
+      "type": "trip",
+      "title": "Khatu Shyamji",
+      "text": "Haare ka sahara, Khatu Shyam hamara. The support system for anyone who is losing.",
+      "lat": "27.36",
+      "lon": "75.4",
+      "photos": []
+    },
+    {
+      "id": "b48f5b1f-9b16-4fde-ba7e-92bbe8d36264",
+      "type": "trip",
+      "title": "Vrindavan",
+      "text": "Krishna's town. Everyone says \"Radhe Radhe\", and the monkeys want your glasses.",
+      "lat": "27.58",
+      "lon": "77.7",
+      "photos": []
+    },
+    {
+      "id": "97571971-89f5-4fe7-b3e6-fcb385159011",
+      "type": "trip",
+      "title": "Agra",
+      "text": "The Taj Mahal, the fort, and more kinds of petha than anyone needs.",
+      "lat": "27.18",
+      "lon": "78.02",
+      "photos": []
+    },
+    {
+      "id": "3aed9988-3532-4f50-b2a9-4c189daa46dd",
+      "type": "trip",
+      "title": "Jaipur",
+      "text": "The Pink City. Hawa Mahal, Amer Fort, and one more kachori.",
+      "lat": "26.91",
+      "lon": "75.79",
+      "photos": []
+    },
+    {
+      "id": "e8d6d68c-fd8a-4f06-b92f-cba5bc7cdf81",
+      "type": "trip",
+      "title": "Pushkar",
+      "text": "A holy lake, 52 ghats, one of the very few Brahma temples, and camels.",
+      "lat": "26.49",
+      "lon": "74.55",
+      "photos": []
+    },
+    {
+      "id": "4253d896-8116-4af5-81bd-2def2d23e157",
+      "type": "trip",
+      "title": "Chittor",
+      "text": "Chittorgarh, one of the largest forts in India. Every wall there has a story, and none of them are calm.",
+      "lat": "24.88",
+      "lon": "74.64",
+      "photos": []
+    },
+    {
+      "id": "c92bd25c-f908-4c57-be7c-2f655e9ac9fb",
+      "type": "trip",
+      "title": "Mewar",
+      "text": "Maharana Pratap country. Lakes, palaces, and a horse called Chetak who is more famous than most people.",
+      "lat": "24.58",
+      "lon": "73.71",
+      "photos": []
+    },
+    {
+      "id": "d64b91e1-f42f-4934-bd8f-f2576a243745",
+      "type": "trip",
+      "title": "Ratlam",
+      "text": "Famous for sev, sona and saree. Mostly sev.",
+      "lat": "23.33",
+      "lon": "75.04",
+      "photos": []
+    },
+    {
+      "id": "7a1f1adb-dd26-4d1a-9ee9-2acd9a19de1f",
+      "type": "trip",
+      "title": "Surat",
+      "text": "Diamonds, textiles and locho. Eat first, then look at the diamonds.",
+      "lat": "21.17",
+      "lon": "72.83",
+      "photos": []
+    },
+    {
+      "id": "bb2c3bd7-f699-490f-a5e5-a4f876b0c460",
+      "type": "trip",
+      "title": "Somnath",
+      "text": "The first of the twelve Jyotirlingas, right on the sea. Nothing but water from here to Antarctica.",
+      "lat": "20.89",
+      "lon": "70.4",
+      "photos": []
+    },
+    {
+      "id": "80536d4b-8f15-4540-a6f6-413cbf19ca64",
+      "type": "trip",
+      "title": "Igatpuri road trip",
+      "text": "Ghats, fog and a full car. The road was the trip.",
+      "lat": "19.7",
+      "lon": "73.56",
+      "photos": []
+    },
+    {
+      "id": "9e7a9a88-35bc-46ae-9764-6d7accbdabdd",
+      "type": "trip",
+      "title": "Goa",
+      "text": "The trip that left the group chat. Proof that it can happen.",
+      "lat": "15.4",
+      "lon": "73.95",
+      "photos": []
+    },
+    {
+      "id": "9abd16bd-9eeb-4ed7-a9c0-1df5bf8e28e9",
+      "type": "trip",
+      "title": "Coimbatore",
+      "text": "Tamil Nadu, with the Western Ghats right next door and proper filter coffee.",
+      "lat": "11.02",
+      "lon": "76.96",
+      "photos": []
+    },
+    {
+      "id": "24467130-0ebf-403d-bf9a-cb6c00977e64",
+      "type": "trip",
+      "title": "Kanyakumari",
+      "text": "The southernmost point of mainland India, and its temples. Three seas meet here. After this you need a boat.",
+      "lat": "8.08",
+      "lon": "77.55",
+      "photos": []
+    },
+    {
+      "id": "db322246-00ea-4d8d-870c-f3692f35b679",
+      "type": "wish",
+      "title": "Imagicaa, the panda rematch",
+      "lat": "18.77",
+      "lon": "73.28",
+      "photos": [],
+      "text": "I won a panda here on the first try. It is very worn out now, so I have to go back for a new one. Maybe I win one for you too."
+    },
+    {
+      "id": "6b584ded-6950-4805-9f00-9f783c403ec6",
+      "type": "trek",
+      "title": "Harishchandragad",
+      "text": "The hardest one so far. Konkan Kada at the top is a cliff that bends inwards, and it makes you forget your legs. Almost.",
+      "lat": "",
+      "lon": "",
+      "photos": []
+    },
+    {
+      "id": "c951618f-e835-4de5-ad6a-4fb06e31fffb",
+      "type": "trek",
+      "title": "Tandulwadi",
+      "text": "Got lost here. The fort stayed exactly where it was, we did not.",
+      "lat": "",
+      "lon": "",
+      "photos": []
+    },
+    {
+      "id": "e6a0ffca-1a4b-4a4b-814a-bd782d0bf73a",
+      "type": "trek",
+      "title": "Kothaligad",
+      "text": "The funnel-shaped one, also called Peth. The last stretch is stairs cut inside the rock.",
+      "lat": "",
+      "lon": "",
+      "photos": []
+    },
+    {
+      "id": "951cfff8-523a-46be-ae33-9c2df4d2a960",
+      "type": "trek",
+      "title": "Peb Fort",
+      "text": "Also called Vikatgad, next door to Matheran. Ladders, ridges and a toy train track.",
+      "lat": "",
+      "lon": "",
+      "photos": []
+    },
+    {
+      "id": "983ac6e2-279d-4554-bef4-24c06e78407a",
+      "type": "trek",
+      "title": "Karnala",
+      "text": "A rock shaped like a thumb, with a fort around it and a bird sanctuary below.",
+      "lat": "",
+      "lon": "",
+      "photos": []
+    },
+    {
+      "id": "68ccede9-3753-43db-8eb4-143c49d69cb8",
+      "type": "trek",
+      "title": "Bhimashankar",
+      "text": "A trek with a Jyotirlinga at the end of it. Forest most of the way up.",
+      "lat": "",
+      "lon": "",
+      "photos": []
+    },
+    {
+      "id": "4e75fd9e-d3f1-4dac-8376-c9c02198350f",
+      "type": "trek",
+      "title": "Mahuli Fort",
+      "text": "The highest point in Thane district. The pinnacles look fake from below.",
+      "lat": "",
+      "lon": "",
+      "photos": []
+    }
+  ],
+  "memories": [
+    {
+      "id": "74c4aec3-4b13-4a73-a6c8-c1b4307be3ce",
+      "title": "Trickshot Turf Culture, rest in peace",
+      "text": "We had our own slot there, every single day. Teams, rivalries, a whole turf scene. The turf is gone, the arguments about who was better are not.",
+      "photos": []
+    },
+    {
+      "id": "44e3f7de-c620-44e3-88c4-a4f77bff5af7",
+      "title": "Matki phod on Janmashtami",
+      "text": "Govinda ala re! Everybody wants to break the matki. Nobody wants to be the bottom layer.",
+      "photos": []
+    },
+    {
+      "id": "672df85c-cb8d-43cb-a6c0-3f3394be866e",
+      "title": "Got lost on a road trip",
+      "text": "The map said one thing, the road said another. Best part of the trip, obviously.",
+      "photos": []
+    },
+    {
+      "id": "9a2257ff-c87b-4261-8b10-83e3a9eddf09",
+      "title": "Won a panda at Imagicaa, first try",
+      "text": "One attempt, one panda. He is very worn out these days, so a replacement mission is planned.",
+      "photos": []
+    },
+    {
+      "id": "f69ecf85-717c-430c-b550-26141f017190",
+      "title": "Event management, 12th grade",
+      "text": "Right after Covid, when everyone had forgotten how to be in one place. Somehow I was the one organising it.",
+      "photos": []
+    },
+    {
+      "id": "f55e186e-a401-4104-9f28-9c443fe1813e",
+      "title": "2014 World Cup final",
+      "text": "My first match ever. I slept through half of it.",
+      "photos": []
+    }
+  ],
+  "fails": [
+    {
+      "id": "0f3b69ee-65d4-4aef-af5c-1db60ee05a0d",
+      "title": "The research paper nobody published",
+      "text": "It is about an AI that learns which business to call first, with no past data to learn from. Eight pages, graphs and all. Tried to get it published. Could not.",
+      "photos": []
+    },
+    {
+      "id": "59c09106-f3e8-40a8-83c1-894f141c9fb4",
+      "title": "Patent pending. Very pending.",
+      "text": "The draft is written. The filing is being procrastinated on. I cannot even tell you what it is, because it is not filed.",
+      "photos": []
+    },
+    {
+      "id": "c2e985a3-0f93-4a54-b4c5-0c394433c7bb",
+      "title": "Got lost on Tandulwadi",
+      "text": "It is a hill with a fort on top. You go up. We still managed it.",
+      "photos": []
+    },
+    {
+      "id": "8978d5cf-a4e4-4a71-ad76-2e95c7bb1bb3",
+      "title": "@frraghavv, banned by Meta",
+      "text": "I literally did nothing wrong. There is a grave for it in town.",
+      "photos": []
+    },
+    {
+      "id": "fc96e644-8d0d-4b94-b2a7-09344cb8815f",
+      "title": "Calisthenics",
+      "text": "Plan: muscle-ups. Result: hanging on a bar and calling it calisthenics.",
+      "photos": []
+    }
+  ],
+  "takes": [
+    {
+      "id": "75f2c0f6-0244-4ea1-a0a0-f743d1614eec",
+      "text": "Messi was better than Ronaldo even without the World Cup."
+    },
+    {
+      "id": "c3f146aa-a0f6-4fd0-8bc0-c77c4d58177c",
+      "text": "Sukuna is canonically stronger than Gojo."
+    },
+    {
+      "id": "4247bb9e-3523-4052-b345-764f0c31895f",
+      "text": "Hanging on a bar counts as calisthenics."
+    },
+    {
+      "id": "4b435b82-f76d-4011-be6c-dcecc99beafb",
+      "text": "Corn tastes better cooked on coal than boiled."
+    },
+    {
+      "id": "0ff1ab8f-ec38-4f6c-ac73-9215c06bb12c",
+      "text": "Maggi tastes better with more paani."
+    },
+    {
+      "id": "f2f9289e-b44f-4beb-9416-84610375fa75",
+      "text": "One Piece is worth it, and \"it's too long\" is not an argument."
+    },
+    {
+      "id": "f0ee84bc-b960-4b3a-8f1f-20f9770d436b",
+      "text": "Manga first, anime second."
+    },
+    {
+      "id": "430b98db-f6bb-4752-8130-3cb5e8173080",
+      "text": "Vagabond without an ending still beats most finished manga."
+    }
+  ],
+  "now": [],
+  "tech": [
+    {
+      "id": "tech-0",
+      "title": "React",
+      "text": "This whole world runs on it."
+    },
+    {
+      "id": "tech-1",
+      "title": "Node.js",
+      "text": "Scrapers and small servers."
+    },
+    {
+      "id": "tech-2",
+      "title": "Python",
+      "text": "More scraping."
+    },
+    {
+      "id": "tech-3",
+      "title": "Three.js",
+      "text": "The 3D view. Press V."
+    },
+    {
+      "id": "tech-4",
+      "title": "Cloudflare Workers + D1",
+      "text": "Hosting, the guestbook and the trophy."
+    },
+    {
+      "id": "tech-5",
+      "title": "Vite",
+      "text": "Dev server and builds."
+    }
+  ],
+  "crochet": [
+    {
+      "id": "e079fc11-7552-46c7-86c9-e7fdd2fe5282",
+      "title": "Bandana / hip scarf",
+      "text": "One piece, two jobs: on the head or on the hips.",
+      "photos": [
+        "/photos/063856f0-3efb-4f77-ab5a-b2aed9b9d522.webp"
+      ]
+    },
+    {
+      "id": "f44f57eb-2b48-414b-b09e-7cd0e6617e17",
+      "title": "Tulip",
+      "text": "The only flower here that never needs water.",
+      "photos": [
+        "/photos/e4a92e6f-e304-4389-96a9-059064219cfc.webp"
+      ]
+    },
+    {
+      "id": "41c65ad0-6b7a-465e-82b4-815326885f26",
+      "title": "Evil eye",
+      "text": "Keeps the bad nazar out of this room.",
+      "photos": [
+        "/photos/a9ee24d8-af7f-4fc9-be6f-e057dee1179d.webp"
+      ]
+    }
+  ],
+  "anime": [
+    {
+      "id": "646d29db-0e87-44e9-9623-ceb20dd3a69b",
+      "title": "Hunter x Hunter",
+      "status": "peak",
+      "text": "Anime and manga, both. My top favourite."
+    },
+    {
+      "id": "ca0929b7-1983-4f61-9a97-04ae8a5712c1",
+      "title": "One Piece",
+      "status": "reading",
+      "text": ""
+    },
+    {
+      "id": "f4d3612f-fc2b-482e-8264-ebdd41dfd412",
+      "title": "Blue Lock",
+      "status": "reading",
+      "text": ""
+    },
+    {
+      "id": "ad41a923-46e6-4b61-8509-da7677d28582",
+      "title": "Kagurabachi",
+      "status": "reading",
+      "text": ""
+    },
+    {
+      "id": "ba4005f7-cf29-4baf-bacf-4b66a9f6a27b",
+      "title": "Boruto",
+      "status": "reading",
+      "text": ""
+    },
+    {
+      "id": "e65a9512-c52a-47f9-8f4c-9cbf7d2e5447",
+      "title": "Dandadan",
+      "status": "reading",
+      "text": "Manga, ongoing."
+    },
+    {
+      "id": "561a78e0-86c4-484e-bec5-51682b1e4682",
+      "title": "Vagabond",
+      "status": "watched",
+      "text": "Manga. Sad that it ended early."
+    },
+    {
+      "id": "8dc5b5e5-723c-4882-b59e-9fbf4e88ce30",
+      "title": "The Climber",
+      "status": "watched",
+      "text": "Manga. A great read."
+    },
+    {
+      "id": "97a2cddb-9912-489c-b4d1-0438754bf1b8",
+      "title": "Jujutsu Kaisen",
+      "status": "watched",
+      "text": "Sukuna is canonically stronger than Gojo."
+    },
+    {
+      "id": "5088e9c5-2f90-43d6-8586-68642b91b962",
+      "title": "Attack on Titan",
+      "status": "watched",
+      "text": ""
+    },
+    {
+      "id": "c03c9724-5ffb-4f25-b3c7-49c77b5e7e03",
+      "title": "Vinland Saga",
+      "status": "watched",
+      "text": ""
+    },
+    {
+      "id": "bccef34f-59fb-464c-a8a4-3a9859ce8933",
+      "title": "Naruto",
+      "status": "watched",
+      "text": ""
+    },
+    {
+      "id": "03bc75fa-6f2e-4189-8557-f6782964e220",
+      "title": "Death Note",
+      "status": "watched",
+      "text": "Anime."
+    },
+    {
+      "id": "e34dafd2-8b2a-4fbf-97b5-513da73da560",
+      "title": "JoJo's Bizarre Adventure",
+      "status": "watched",
+      "text": "Anime."
+    },
+    {
+      "id": "90c83a89-4d23-42ff-b720-13196d0c9bff",
+      "title": "Black Clover",
+      "status": "watched",
+      "text": "Anime and manga, both."
+    },
+    {
+      "id": "49400061-cbb0-4871-885d-f3883a58869c",
+      "title": "My Hero Academia",
+      "status": "watched",
+      "text": ""
+    },
+    {
+      "id": "b4529cbc-39d8-4abc-9f21-de1198356071",
+      "title": "One Punch Man",
+      "status": "watched",
+      "text": ""
+    },
+    {
+      "id": "2fdfe9c8-b96d-45e0-8401-a77e302bade8",
+      "title": "Demon Slayer",
+      "status": "watched",
+      "text": ""
+    },
+    {
+      "id": "b62fc7b3-615b-4e00-bb7f-62154fdcb5d6",
+      "title": "Kaguya-sama: Love Is War",
+      "status": "watched",
+      "text": ""
+    },
+    {
+      "id": "9b88a849-42fe-4cf1-ab6b-c5f108056adc",
+      "title": "Blue Box",
+      "status": "watched",
+      "text": ""
+    },
+    {
+      "id": "ffcceba3-6584-4751-b8d7-1f4217e526c0",
+      "title": "Sakamoto Days",
+      "status": "watched",
+      "text": ""
+    }
+  ],
+  "stories": [
+    {
+      "id": "34bde99c-f6eb-4969-9d8b-357201f30844",
+      "spot": "room-poster",
+      "text": "⚽ My first match ever was the 2014 World Cup final, and I slept through half of it."
+    },
+    {
+      "id": "4ff47705-f26b-4ec8-8e50-4c8a63432adc",
+      "spot": "room-poster",
+      "text": "⚽ But I remember Messi with the Golden Ball in his hand, looking at the trophy. So sad. I teared up a little. Messi fan ever since."
+    },
+    {
+      "id": "144774b1-0138-4190-8337-da54bd5fb963",
+      "spot": "trekking",
+      "text": "The hardest one was Harishchandragad. You stand at Konkan Kada, the cliff bends in under you, and you stop complaining about your legs."
+    },
+    {
+      "id": "0489a39b-129a-473c-bdb7-e85ca397faef",
+      "spot": "trekking",
+      "text": "On Tandulwadi we got lost. Properly lost. The fort is on top of the hill, and we still could not find it."
+    },
+    {
+      "id": "87c0bcde-177d-4004-b737-b3503a85053c",
+      "spot": "trekking",
+      "text": "Kothaligad, Peb, Karnala, Bhimashankar, Mahuli. The Sahyadris have enough forts to keep me broke on snacks for life."
+    }
+  ],
+  "wins": [
+    {
+      "id": "0ccc6b18-7715-47b6-8dd9-984ccfc01390",
+      "title": "Bizence hackathon, winner",
+      "text": "National level."
+    },
+    {
+      "id": "636e6d8a-4fc9-4935-bfe0-7c9683a05beb",
+      "title": "Panda from Imagicaa",
+      "text": "Won on the first try."
+    },
+    {
+      "id": "e9803801-08f3-4e5e-81bc-f391e323c0b6",
+      "title": "Harishchandragad",
+      "text": "The hardest trek so far, done."
+    },
+    {
+      "id": "e84be78d-238f-4996-8ba4-aee736628851",
+      "title": "This whole world",
+      "text": "Built it, then moved in."
+    }
+  ]
+}

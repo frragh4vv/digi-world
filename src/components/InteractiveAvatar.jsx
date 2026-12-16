@@ -2,37 +2,86 @@ import React, { useEffect, useState, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import Sprite from './Sprite';
 import PixelProp from './PixelProp';
+import Pool from './Pool';
+import Album from './Album';
+import AnimeShelf from './AnimeShelf';
+import GameOver from './GameOver';
+import TravelMap from './TravelMap';
+import NowNote from './NowNote';
+import QuestLog from './QuestLog';
+import GoTo from './GoTo';
+import TitleScreen from './TitleScreen';
+import SaveCode from './SaveCode';
+import { QUESTS, questsDone } from '../quests';
+import { pandaUrl } from '../panda';
+import { mergeProgress } from '../save';
+import Trophies, { TROPHIES_URL } from './Trophies';
+import { routine, smallTalk, noticed, SUNSET_QUOTES, shuffled } from '../raghavLife';
+import { useContent, storiesAt, getContent, ALBUMS, albumEntries } from '../content';
+import { SOCCER_DIFFICULTY, SOCCER_LEVELS, chase, kick } from '../soccer';
+import { goLandscape, useWrongWayUp } from './RotateGate';
 import { useGameState } from './GameStateContext';
 import { useLiveStatus, useIsNight, timeAgo } from './useLiveStatus';
 import { 
   MAP_COLS, 
   MAP_ROWS, 
-  isTileSolid,
+  isBlocked,
+  FEET,
   isRoomTileSolid,
+  setStraightWalls,
+  isMapTileSolid,
   getFurnitureDialogue,
   MAPS,
   setActiveMap,
   getWarpAt,
   getZoneAt
 } from '../mapConfig';
+import GridOverlay, { GRID_ALLOWED } from './GridOverlay';
 
 // ── Raghav NPC "mini-AI" ────────────────────────────────────────────────────
 // Walkable standing tiles next to each activity, the way Raghav should face once
 // there, and what he "thinks"/does. He wanders between these, acting out his life.
 const RAGHAV_STATIONS = [
-  { col: 12, row: 7,  dir: 'left',  thought: '⌨️ shipping code…' },
+  // He only ships code sitting down: `seat` is where he ends up, on the chair
+  { col: 10, row: 8,  dir: 'up',    thought: '⌨️ shipping code…', seat: { col: 9.85, row: 7.55 } },
   { col: 10, row: 5,  dir: 'up',    thought: '🍳 cooking street eats' },
-  { col: 4,  row: 5,  dir: 'up',    thought: '🎵 vibing to vinyl' },
+  { col: 6,  row: 5,  dir: 'up',    thought: '🎵 vibing to vinyl' },
   { col: 13, row: 5,  dir: 'up',    thought: '📚 re-reading HxH' },
-  { col: 14, row: 9,  dir: 'right', thought: '🎮 one more FIFA match' },
-  { col: 4,  row: 10, dir: 'up',    thought: '🎬 filming a reel' },
+  { col: 16, row: 12, dir: 'up',    thought: '🎮 one more FIFA match' },
+  { col: 4,  row: 10, dir: 'up',    thought: '📷 sorting old photos' },
   { col: 3,  row: 11, dir: 'down',  thought: '🧶 crochet attempt #2' },
-  { col: 7,  row: 11, dir: 'right', thought: '😴 power nap' },
+  { col: 12, row: 11, dir: 'left',  thought: '🎱 lining up the 8-ball' },
+  { col: 4,  row: 5,  dir: 'up',    thought: '🗺️ where to next?' },
+  { col: 16, row: 4,  dir: 'up',    thought: '🖼️ that one still hurts' },
+  { col: 7,  row: 9,  dir: 'down',  thought: '🌶️ one more for the jar' },
 ];
 
 const PLACE_STATION = {
   'room-desk': 0, 'room-kitchen': 1, 'room-music': 2, 'room-lounge': 3,
-  'room-gaming': 4, 'room-craft': 5, 'room-bed': 7,
+  'room-gaming': 4, 'room-craft': 5, 'room-bed': 3, // no bed any more: he naps on the beanbag
+};
+
+// Where Raghav adds his own photos and stories. Not part of the live site.
+const MyStuff = import.meta.env.DEV ? React.lazy(() => import('./MyStuff')) : null;
+
+// The campfire story Raghav tells at the camp in town, one line per A press
+const CAMP_STORY = [
+  "🔥 [Raghav]: Oh, you found the camp! Sit down, I'll tell you a trek story.",
+  '🏔️ [Raghav]: The hardest one was Harishchandragad.',
+  "📖 [Raghav]: The rest is in my trek log. A to open it, B if you'd rather keep exploring.",
+];
+// His own campfire stories replace the standard ones; the first and last line stay
+const campLines = () => {
+  const own = storiesAt('trekking').map(s => `🔥 [Raghav]: ${s}`);
+  return own.length ? [CAMP_STORY[0], ...own, CAMP_STORY[CAMP_STORY.length - 1]] : CAMP_STORY;
+};
+const CAMP_SEAT = { col: 16, row: 12, dir: 'up' }; // where Raghav sits by the fire
+const TOWN_DOOR = { col: 3, row: 6 };              // he walks out of the house
+
+// Which way to face to look from `from` toward `to`
+const faceToward = (from, to) => {
+  const dc = to.col - from.col, dr = to.row - from.row;
+  return Math.abs(dc) > Math.abs(dr) ? (dc > 0 ? 'right' : 'left') : (dr > 0 ? 'down' : 'up');
 };
 
 // Breadth-first path over walkable tiles. Returns the list of step cells from
@@ -65,6 +114,48 @@ function findPath(start, goal, isSolid = isRoomTileSolid) {
   return path;
 }
 
+// Walking route for the player on any map: breadth-first over half-cells, then
+// shortcuts wherever a straight line is free. If the target itself is taken
+// (furniture) it ends at the nearest point the player can actually reach.
+function findRoute(mapId, from, to) {
+  const COLS = MAP_COLS * 2, ROWS = MAP_ROWS * 2;
+  const at = (i) => ({ col: (i % COLS + 0.5) / 2, row: (Math.floor(i / COLS) + 0.5) / 2 });
+  const dist = (a, b) => Math.hypot(a.col - b.col, a.row - b.row);
+  const clear = (a, b) => {
+    const n = Math.ceil(dist(a, b) / 0.1);
+    for (let s = 1; s <= n; s++) {
+      if (isBlocked(mapId, a.col + (b.col - a.col) * s / n, a.row + (b.row - a.row) * s / n, 0.04)) return false;
+    }
+    return true;
+  };
+  const came = new Int16Array(COLS * ROWS).fill(-2);
+  const queue = [];
+  // Start from the half-cells around the player that can be stepped to
+  for (let i = 0; i < came.length; i++) if (dist(at(i), from) < 0.75 && clear(from, at(i))) { came[i] = -1; queue.push(i); }
+  for (let q = 0; q < queue.length; q++) {
+    const i = queue[q], c = i % COLS;
+    for (const [ok, j] of [[c < COLS - 1, i + 1], [c > 0, i - 1], [true, i + COLS], [true, i - COLS]]) {
+      if (ok && j >= 0 && j < came.length && came[j] === -2 && clear(at(i), at(j))) { came[j] = i; queue.push(j); }
+    }
+  }
+  if (!queue.length) return [];
+  let end = queue[0];
+  for (const i of queue) if (dist(at(i), to) < dist(at(end), to)) end = i;
+  const points = [];
+  for (let i = end; i >= 0; i = came[i]) points.unshift(at(i));
+  if (clear(points[points.length - 1], to)) points.push(to);
+  const route = [];
+  let here = from;
+  while (points.length) {
+    let k = points.length - 1;
+    while (k > 0 && !clear(here, points[k])) k--;
+    here = points[k];
+    route.push(here);
+    points.splice(0, k + 1);
+  }
+  return route;
+}
+
 // ── Shared menu data (used by both the rendered UI and the D-pad navigator) ──
 const FOCUS_RING = {
   outline: '3px solid #ffd166',
@@ -72,14 +163,58 @@ const FOCUS_RING = {
   boxShadow: '0 0 12px rgba(255, 209, 102, 0.65)',
 };
 
+// What the tapri in B-Town serves. `say` is what you hear while you have it.
+const TAPRI_MENU = [
+  { id: 'cutting-chai', emoji: '☕', title: 'Cutting Chai', desc: 'Half a glass, full power. Ginger, no questions.', effect: '+50 Energy & 15s speed',
+    energy: 50, speed: 15, say: '☕ One cutting, boss! "Five more minutes." That was an hour ago.' },
+  { id: 'bun-maska', emoji: '🥯', title: 'Bun Maska', desc: 'More butter than bun. Dip it in the chai.', effect: '+35 Energy',
+    energy: 35, say: '🥯 Butter everywhere. "The Goa trip is confirmed." It is not confirmed.' },
+  { id: 'chai-raghav', emoji: '🫖', title: 'Chai for Raghav', desc: 'To go. No sipping on the way.', effect: 'Carry it to him',
+    energy: 0, carry: 'chai', say: '🫖 One chai, parcel. Find Raghav at home, or on the rocks at the beach, before it gets cold.' },
+  { id: 'sutta', emoji: '🚬', title: 'Sutta', desc: 'Everyone says it is the last one. Smoking kills.', effect: 'Nothing good', energy: 0 },
+];
+const FRIDGE_MENU = [
+  { id: 'beer', emoji: '🍺', title: 'Cold Beer', desc: 'One is fine. Count them.', effect: '+10 Energy', energy: 10 },
+  { id: 'cheese', emoji: '🧀', title: 'Cheese', desc: 'A proper block. No one will notice.', effect: '+20 Energy',
+    energy: 20, say: '🧀 You bite straight into the block. No regrets.' },
+  { id: 'leftovers', emoji: '🥡', title: 'Mystery Leftovers', desc: "Labelled 'DO NOT EAT'.", effect: '+5 Energy', energy: 5 },
+];
+const STALL_MENU = [
+  { id: 'bhutta', emoji: '🌽', title: 'Bhutta on Coal', desc: 'Lime, salt, mirchi. The only right way.', effect: '+30 Energy',
+    energy: 30, badge: 'Corn Lover', quest: 'corn.bhutta', say: '🌽 Smoky, sour, spicy. I have loved corn since I was a kid, and this is why.' },
+  { id: 'kairi', emoji: '🥭', title: 'Kacchi Kairi', desc: 'Raw mango, cut like a flower, salt and mirchi on top.', effect: '+20 Energy & one eye closed',
+    energy: 20, quest: 'kairi', say: '🥭 So sour that one eye closes on its own. You want another one.' },
+  { id: 'boiled-corn', emoji: '🫕', title: 'Boiled Corn', desc: 'He sells it. We do not talk about it.', effect: '+5 Energy, -1 respect',
+    energy: 5, quest: 'boiled', say: '🫕 [Raghav]: Boiled? There are coals RIGHT THERE.' },
+  { id: 'bhutta-raghav', emoji: '🎁', title: 'Bhutta for Raghav', desc: 'He is on the rocks. Extra masala.', effect: 'Take it to him',
+    energy: 0, carry: 'bhutta', say: '🎁 One bhutta, wrapped in its own leaf. The rocks are right there. Do not eat it.' },
+];
+const LEFTOVERS = [
+  "🥪 Half a sandwich labelled 'RAGHAV'S, DO NOT'. You ate it.",
+  '🧃 One suspicious mango juice box, expiry date smudged. Delicious.',
+  '🍮 A hidden caramel pudding behind the vegetables. Crime pays.',
+];
+const CARDS = ['7 of hearts', 'queen of spades', 'ace of diamonds', '4 of clubs', 'jack of hearts', '10 of spades'];
+
 const KITCHEN_MENU = [
-  { id: 'popcorn', type: 'dbt-popcorn', title: 'DBT Popcorn', desc: 'Warm, airy kernels puffed with tandoori butter!', effect: '+25 Stamina' },
+  { id: 'popcorn', quest: 'corn.popcorn', type: 'dbt-popcorn', title: 'DBT Popcorn', desc: 'Warm, airy kernels puffed with tandoori butter!', effect: '+25 Stamina' },
   { id: 'shwarma', type: 'shwarma', title: 'Lebanese Shwarma', desc: 'Spicy wraps full of garlic-mustard goodness!', effect: '+25 Stamina' },
   { id: 'chaap', type: 'chaap', title: 'Soya Chaap Skewer', desc: 'Flame-grilled spicy protein pieces!', effect: '+25 Stamina' },
   { id: 'garlic-bread', type: 'garlic-bread', title: 'Garlic Bread', desc: 'Warm, toasted golden garlic butter slices!', effect: '+25 Stamina' },
   { id: 'thumbs-up', type: 'thumbs-up', title: 'Thumbs Up Bottle', desc: 'Cold glass bottle cola with fizzy tingle!', effect: '+25 Stamina' },
   { id: 'coffee', type: 'coffee', title: 'Hot Coffee Mug', desc: 'Espresso shot. Grants 15s CAFFEINE SPEED surge!', effect: '+25 Stamina & Speedup' }
 ];
+
+const FOOD_PLACES = {
+  kitchen: { title: '🍳 CYBER BISTRO KITCHEN', menu: KITCHEN_MENU, verb: 'PREPARE', wait: 'SIZZLING IN ACTION...',
+    intro: 'Select a classic retro street treat to cook and consume instantly! Restores energy and unlocks boosts.' },
+  tapri: { title: '☕ THE TAPRI', menu: TAPRI_MENU, verb: 'ORDER', wait: 'ONE MINUTE, BOSS...',
+    intro: 'Bhaiya, ek cutting! Order something and listen to the boys.' },
+  'beach-stall': { title: '🌽 BHUTTA & KAIRI', menu: STALL_MENU, verb: 'BUY', wait: 'ON THE COALS...',
+    intro: 'Bhaiya, thoda aur masala. Best eaten with your feet in the sand.' },
+  'fridge-raid': { title: '🧊 THE FRIDGE', menu: FRIDGE_MENU, verb: 'TAKE', wait: 'NOBODY SAW ANYTHING...',
+    intro: 'Quietly. Raghav counts these.' },
+};
 
 // Character-creation option rows (Option A: Layered Procedural Customizer)
 export const HAIR_STYLES = [
@@ -129,21 +264,32 @@ const CREATION_START_ROW = 8;
 // Touch-first device (phone/tablet): prompts name the on-screen A button, not E
 const IS_TOUCH = typeof window !== 'undefined' && window.matchMedia?.('(hover: none) and (pointer: coarse)').matches;
 
+// How close (in cells) the player must be before something reacts
+const SPOT_RANGE = 0.45;
+const RAGHAV_RANGE = 0.7;
+// Soccer pitch: a few two-pixel grass tufts on a 48x48 tile
+const PITCH_TUFTS = `url("data:image/svg+xml,${encodeURIComponent(
+  '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" shape-rendering="crispEdges">' +
+  '<path fill="#57b35a" d="M6 8h1v2h-1zM8 7h1v3h-1zM31 19h1v2h-1zM33 18h1v3h-1zM17 38h1v2h-1zM19 37h1v3h-1z"/>' +
+  '<path fill="#2f7c39" d="M22 11h2v1h-2zM41 33h2v1h-2zM8 27h2v1h-2zM36 5h2v1h-2z"/></svg>'
+)}")`;
+
+const GLOW_RANGE = 2; // rings light up from here
+
+// Characters move by writing to the DOM directly. Going through React state would
+// re-render the whole game on every step, which phones can't keep up with.
+// The element covers the map, so percentages of itself are percentages of the map.
+const actorStyle = (col, row) => ({
+  transform: `translate3d(${(col / MAP_COLS) * 100}%, ${(row / MAP_ROWS) * 100}%, 0)`,
+  zIndex: Math.floor(row * 10) + 5,
+});
+const moveActor = (el, col, row) => { if (el) Object.assign(el.style, actorStyle(col, row)); };
+
 // Climbing QTE holds. Touch screens have no Space key, so skip it there and
 // label holds with the on-screen D-pad / A button the player actually taps.
 const QTE_KEYS = IS_TOUCH ? ['w', 'a', 's', 'd', 'e'] : ['w', 'a', 's', 'd', 'e', 'space'];
 const QTE_TOUCH_LABELS = { w: '▲', a: '◀', s: '▼', d: '▶', e: 'A' };
 const qteLabel = (k) => (IS_TOUCH ? QTE_TOUCH_LABELS[k] : k.toUpperCase());
-
-// Soccer duel bot. aiSpeed = field-% per frame, thinkFrames = how often it
-// re-plans toward the ball (lower reacts faster). Normal is 10% quicker than
-// the old fixed 0.25 bot; Easy is a bit gentler than before.
-const SOCCER_DIFFICULTY = {
-  easy:   { label: 'EASY',   aiSpeed: 0.22,  thinkFrames: 44 },
-  normal: { label: 'NORMAL', aiSpeed: 0.275, thinkFrames: 38 },
-  hard:   { label: 'HARD',   aiSpeed: 0.34,  thinkFrames: 24 }
-};
-const SOCCER_LEVELS = ['easy', 'normal', 'hard'];
 
 // Web Audio Synth Sound Engine
 let globalAudioEnabled = false;
@@ -157,6 +303,24 @@ const getAudioCtx = () => {
     audioCtxInstance.resume().catch(() => {});
   }
   return audioCtxInstance;
+};
+
+// One soft synth note (pool table clicks and pots)
+const playNote = (freq, seconds) => {
+  if (!globalAudioEnabled) return;
+  try {
+    const ctx = getAudioCtx();
+    if (!ctx) return;
+    const osc = ctx.createOscillator(), gain = ctx.createGain();
+    osc.type = 'triangle';
+    osc.frequency.value = freq;
+    gain.gain.setValueAtTime(0.16, ctx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.01, ctx.currentTime + seconds);
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start();
+    osc.stop(ctx.currentTime + seconds);
+  } catch { /* audio unavailable */ }
 };
 
 const playSound = (type, force = false) => {
@@ -277,18 +441,47 @@ const playSound = (type, force = false) => {
   }
 };
 
-// Glowing rings on a map's activity spots (interactions only trigger when
-// standing on one, so visitors need to see where they are)
-function MapLayers({ map, nearId }) {
-  return map.spots.map(s => (
-    <div
-      key={`spot-${s.id}`}
-      className={`activity-marker${nearId === s.id ? ' active' : ''}`}
-      style={{ left: `${((s.col + 0.5) / MAP_COLS) * 100}%`, top: `${((s.row + 0.5) / MAP_ROWS) * 100}%` }}
-      aria-hidden="true"
-    />
-  ));
-}
+// Glowing rings on a map's activity spots, shown only when the player is close
+const at = (col, row) => ({ left: `${((col + 0.5) / MAP_COLS) * 100}%`, top: `${((row + 0.5) / MAP_ROWS) * 100}%` });
+
+// A small fan of playing cards (decor kind 'cards')
+const CardsDecor = () => (
+  <svg viewBox="0 0 24 18" width="100%" height="100%" shapeRendering="crispEdges" aria-hidden="true">
+    <g transform="rotate(-18 12 16)"><rect x="6" y="3" width="8" height="12" fill="#fff" stroke="#000" /><rect x="8" y="5" width="2" height="2" fill="#e63946" /></g>
+    <g><rect x="8" y="2" width="8" height="12" fill="#fff" stroke="#000" /><rect x="10" y="4" width="2" height="2" fill="#111" /></g>
+    <g transform="rotate(18 12 16)"><rect x="10" y="3" width="8" height="12" fill="#fff" stroke="#000" /><rect x="14" y="11" width="2" height="2" fill="#e63946" /></g>
+  </svg>
+);
+
+// A grave with a camera on the stone and a note pinned below (decor kind 'grave')
+const GraveDecor = () => (
+  <svg viewBox="0 0 28 30" width="100%" height="100%" shapeRendering="crispEdges" aria-hidden="true">
+    <path fill="#3b2415" d="M3 24h22v1h1v3h-1v1H3v-1H2v-3h1z" /><path fill="#7a4e2d" d="M4 24h20v1h1v2h-1v1H4v-1H3v-2h1z" /><path fill="#95643c" d="M6 25h5v1H6zM15 26h6v1h-6z" />
+    <path fill="#26242e" d="M9 1h10v1h2v1h1v1h1v21H5V4h1V3h1V2h2z" /><path fill="#9a9ba8" d="M9 2h10v1h2v1h1v20H6V4h1V3h2z" /><path fill="#c2c3cd" d="M9 2h10v1H9zM7 3h2v1H7zM6 4h1v19H6z" /><path fill="#777885" d="M21 4h1v20h-1z" />
+    <path fill="#d62f7f" d="M10 5h8v1h1v7h-1v1h-8v-1H9V6h1z" /><path fill="#f5a03c" d="M9 10h2v2h2v2h-3v-1H9z" /><path fill="#fff" d="M12 7h4v1h1v4h-1v1h-4v-1h-1V8h1z" /><path fill="#d62f7f" d="M12 8h4v4h-4z" /><path fill="#fff" d="M13 9h2v2h-2zM17 6h1v1h-1z" />
+    <path fill="#8a7a50" d="M8 16h12v7H8z" /><path fill="#fff6d8" d="M8 15h12v7H8z" /><path fill="#6b5a3a" d="M10 17h8v1h-8zM10 19h6v1h-6z" /><path fill="#e63946" d="M13 14h2v2h-2z" />
+    <path fill="#3f7a35" d="M24 22h1v4h-1zM3 23h1v3H3z" /><path fill="#ff8fb3" d="M23 20h3v2h-3z" /><path fill="#ffd166" d="M2 21h3v2H2z" />
+  </svg>
+);
+
+const MapLayers = React.memo(function MapLayers({ map, nearId, closeSpots }) {
+  return (<>
+    {(map.decor || []).map((d, i) => (
+      <div key={`decor-${i}`} className={`map-decor decor-${d.kind}`} style={at(d.col, d.row)} aria-hidden="true">
+        {d.kind === 'cards' && <CardsDecor />}
+        {d.kind === 'grave' && <GraveDecor />}
+      </div>
+    ))}
+    {map.spots.map(s => (
+      <div
+        key={`spot-${s.id}`}
+        className={`activity-marker${closeSpots.includes(s.id) ? ' close' : ''}${nearId === s.id ? ' active' : ''}`}
+        style={at(s.col, s.row)}
+        aria-hidden="true"
+      />
+    ))}
+  </>);
+});
 
 export default function InteractiveAvatar() {
   const {
@@ -297,26 +490,48 @@ export default function InteractiveAvatar() {
     playerStats, setPlayerStats,
     playerColors, setPlayerColors,
     energyLevel, setEnergyLevel,
-    inspectedItems, handleInspect,
+    inspectedItems, handleInspect, markSeen,
+    save, progress, bump, playAs,
     konamiUnlocked, setKonamiUnlocked,
     soccerScore, setSoccerScore,
     bikingBestLap, setBikingBestLap,
     triviaStreak, setTriviaStreak,
     equippedBadges, unlockBadge,
-    guestbookEntries, addGuestbookEntry,
+    guestbookEntries, guestbookStatus, loadGuestbook, addGuestbookEntry,
     caffeineTimer, setCaffeineTimer,
     activeItemId, setActiveItemId,
-    isPaused
+    isPaused: menuPaused
   } = useGameState();
+  // Phones held upright pause the game behind the "turn your phone" screen
+  const wrongWayUp = useWrongWayUp();
+  const isPaused = menuPaused || wrongWayUp;
 
   // Spawning Customizer states
-  const [customName, setCustomName] = useState("Wanderer");
+  const [customName, setCustomName] = useState("");
+  const [nameMissing, setNameMissing] = useState(false);
+  const nameInputRef = useRef(null);
+  const startGameRef = useRef(null); // always the latest handleStartGame, for the key handler
   const [raghavDirection, setRaghavDirection] = useState('down');
   // Raghav NPC "mini-AI" — autonomous position + current thought bubble
-  const [raghavPos, setRaghavPos] = useState({ col: 12, row: 7 });
+  const raghavElRef = useRef(null);
   const [raghavThought, setRaghavThought] = useState(null);
-  const raghavBrain = useRef({ pos: { col: 12, row: 7 }, path: [], mode: 'idle', actUntil: 0, stationIdx: 0 });
+  const raghavBrain = useRef({ pos: { col: 13, row: 7 }, path: [], mode: 'idle', actUntil: 0, stationIdx: 0, script: [], current: null });
+  const greetedBackRef = useRef(false);
+  const talkRef = useRef({ count: 0, last: '' }); // what he said last, so he doesn't repeat himself
+  const noticedAtRef = useRef(0);                 // when he last looked up at the player
+  const movedAtRef = useRef(0);                   // when the player last moved or pressed something
+  const askedIdleRef = useRef(false);
+  const moodRef = useRef({});                     // what he can tell about the player
+  const popupRef = useRef(false);
+  // Campfire story in town: null | { phase: 'arriving' | 'telling' | 'leaving', line }
+  const [campStory, setCampStory] = useState(null);
+  const campStoryRef = useRef(null);
+  campStoryRef.current = campStory;
+  const [sunsetQuote, setSunsetQuote] = useState(null);
+  const [townRaghav, setTownRaghav] = useState(null); // { col, row, dir, thought } while he is outside
   const [gameStarted, setGameStarted] = useState(false);
+  const [onTitle, setOnTitle] = useState(true); // the title screen, before the character creator
+  const editingRef = useRef(false); // in the creator to change a saved character's look
   // Always-ticking frame for static sprite previews (creation screen, gallery, guestbook)
   const [previewFrame, setPreviewFrame] = useState(0);
 
@@ -335,12 +550,42 @@ export default function InteractiveAvatar() {
     setTimeout(() => setToasts(t => t.filter(x => x.id !== id)), 3500);
   };
 
+  // Counts a step of a side quest (src/quests.js) and celebrates when it is done
+  const quest = (key) => {
+    const done = bump(key);
+    if (!done) return;
+    setTimeout(() => {
+      pushToast(`📜 Side quest done: ${done.title} (${done.total}/${QUESTS.length})`, '#ffd166');
+      if (globalAudioEnabled) playSound('stadium');
+      if (done.total === QUESTS.length) unlockBadge('Legend of B-Town');
+    }, 500);
+  };
+  const progressRef = useRef(progress);
+  progressRef.current = progress;
+  const [carrying, setCarrying] = useState(null); // something bought for Raghav: 'chai' | 'bhutta'
+  const carryingRef = useRef(null);
+  carryingRef.current = carrying;
+  // Hands over what the player carries. Returns false if there is nothing for him.
+  const deliver = () => {
+    const what = carryingRef.current;
+    if (!what) return false;
+    setCarrying(null);
+    carryingRef.current = null;
+    quest(`${what}-run`);
+    setDialogueText(what === 'chai'
+      ? '🫖 [Raghav]: You carried this all the way here? Still warm. Okay, you can stay.'
+      : '🌽 [Raghav]: For me? Extra masala? You get it. You really get it.');
+    return true;
+  };
+
   // ── Easter eggs: wandering cat, marshmallow roasting, fridge raids ──────
   const CAT_SPOTS = [
-    { col: 16, row: 5 }, { col: 7, row: 9 }, { col: 13, row: 11 },
-    { col: 5, row: 6 }, { col: 14, row: 13 },
+    { col: 16, row: 5 }, { col: 8, row: 9 }, { col: 13, row: 11 },
+    { col: 5, row: 6 }, { col: 13, row: 13 },
   ];
   const [catSpot, setCatSpot] = useState(0);
+  const catSpotRef = useRef(0);
+  catSpotRef.current = catSpot;
   const [petCount, setPetCount] = useState(0);
   const [raidCount, setRaidCount] = useState(0);
 
@@ -367,6 +612,12 @@ export default function InteractiveAvatar() {
   const [selectedMotorbike, setSelectedMotorbike] = useState('shine'); // 'shine' | 'mt15'
   const [fsAIBikePos, setFsAIBikePos] = useState({ col: 50, row: 20 });
   const [playerLaps, setPlayerLaps] = useState(0);
+  const [lapTimer, setLapTimer] = useState(0.0);
+  const [showLapComplete, setShowLapComplete] = useState(false);
+  const [lastLapTime, setLastLapTime] = useState(0.0);
+  const [showGoalFlash, setShowGoalFlash] = useState(false);
+  // 3-2-1 shown on the race track itself (the dialogue box is hidden under it)
+  const [raceCountdown, setRaceCountdown] = useState(0);
   const [aiLaps, setAiLaps] = useState(0);
   const [motorbikeMatchEnd, setMotorbikeMatchEnd] = useState(false);
   const [motorbikeResult, setMotorbikeResult] = useState('');
@@ -390,8 +641,10 @@ export default function InteractiveAvatar() {
   const [selectedPantsColor, setSelectedPantsColor] = useState('#2b4162');
 
   // Travel Diary Modal State
-  const [showTravelDiary, setShowTravelDiary] = useState(false);
-  const [diaryIdx, setDiaryIdx] = useState(0);
+  const [album, setAlbum] = useState(null); // open photo album, a key of ALBUMS
+  const [showMyStuff, setShowMyStuff] = useState(false);
+  const [sheet, setSheet] = useState(null); // open popup: 'travel' | 'now' | 'trophies'
+  const content = useContent();
 
   // Dynamic Thematic Corner Modals & Climbing QTE states
   const [showClimbingQTE, setShowClimbingQTE] = useState(false);
@@ -401,39 +654,17 @@ export default function InteractiveAvatar() {
   const [qteStatus, setQteStatus] = useState('playing'); // 'playing' | 'success' | 'fail'
   
   const [showTacticalBlueprints, setShowTacticalBlueprints] = useState(false);
-  const [soccerDifficulty, setSoccerDifficulty] = useState('normal'); // see SOCCER_DIFFICULTY
+  const [soccerDifficulty, setSoccerDifficulty] = useState('competitive'); // see ../soccer.js
   const [showPCProjects, setShowPCProjects] = useState(false);
   const [pcActiveProject, setPcActiveProject] = useState('scraper'); // 'scraper' | 'rpg' | 'tactics'
   const [simulatedLogs, setSimulatedLogs] = useState([]);
 
-  const travelSlides = [
-    {
-      src: '/trekking.webp',
-      title: "🏔️ GR20 Expedition, Corsica",
-      desc: "Successfully traversed 180km of the most grueling alpine granite trails in Europe. High altitude ridge walking, heavy packing, and stormy summits."
-    },
-    {
-      src: '/bouldering.webp',
-      title: "Conquered V5 Granite block, Hampi",
-      desc: "High-friction sandstone block climbing under historical ruins. Slopers, technical toe hooks, and high-ball sends under the blazing sun."
-    },
-    {
-      src: '/trekking_2.webp',
-      title: "🌲 Monsoon Valley Hikes, Western Ghats",
-      desc: "Navigated deep tropical valleys, scaled misty peaks in peak rainstorms, and stood at the edge of glorious waterfall valleys."
-    },
-    {
-      src: '/anime_2.webp',
-      title: "🏯 Kyoto & Akihabara Sanctuary, Japan",
-      desc: "Explored retro game archives, historic temple trails, and vintage weeb libraries, absorbing the pure 16-bit creative soul."
-    }
-  ];
-
   // Player continuous coordinates and direction
-  const [playerPos, setPlayerPos] = useState({ col: 7.5, row: 6.5 }); 
+  const playerElRef = useRef(null);
+  const [closeSpots, setCloseSpots] = useState(''); // ids of the spots within GLOW_RANGE
   const [direction, setDirection] = useState('down');
   const [frame, setFrame] = useState(0);
-  const [dialogueText, setDialogueText] = useState("Welcome to my cozy overworld space! Walk up to items to inspect, or click tiles.");
+  const [dialogueText, setDialogueText] = useState("");
   const [displayedText, setDisplayedText] = useState("");
   const [nearObject, setNearObject] = useState(null);
   const [isAudioEnabled, setIsAudioEnabled] = useState(false);
@@ -448,6 +679,35 @@ export default function InteractiveAvatar() {
   const [isRiding, setIsRiding] = useState(false);
 
   const [showKitchen, setShowKitchen] = useState(false);
+  const [foodPlace, setFoodPlace] = useState('kitchen'); // key of FOOD_PLACES
+  const food = FOOD_PLACES[foodPlace];
+  // What you had, and what it does to you. The refs feed the game loop.
+  const [suttas, setSuttas] = useState(0);
+  const [beers, setBeers] = useState(0);
+  const [smoking, setSmoking] = useState(0); // 0, or when the last one was lit
+  const [slowed, setSlowed] = useState(false);
+  const [tipsy, setTipsy] = useState(0);     // 0 sober, 2 tipsy, 3+ very tipsy
+  const [dead, setDead] = useState(false);
+  const slowedRef = useRef(false);
+  const tipsyRef = useRef(0);
+  slowedRef.current = slowed;
+  tipsyRef.current = tipsy;
+  useEffect(() => {
+    if (!smoking) return;
+    const t = setTimeout(() => setSmoking(0), 15000);
+    return () => clearTimeout(t);
+  }, [smoking]);
+  useEffect(() => {
+    if (!slowed) return;
+    const t = setTimeout(() => setSlowed(false), 40000);
+    return () => clearTimeout(t);
+  }, [slowed]);
+  useEffect(() => {
+    if (!tipsy) return;
+    const t = setTimeout(() => { setTipsy(0); setBeers(0); }, 30000);
+    return () => clearTimeout(t);
+  }, [tipsy]);
+  const [showPool, setShowPool] = useState(false);
   const [cookingItem, setCookingItem] = useState(null);
   const [cookingProgress, setCookingProgress] = useState(0);
 
@@ -472,9 +732,21 @@ export default function InteractiveAvatar() {
   // Guestbook Bulletin submit states
   const [showGuestbookSubmit, setShowGuestbookSubmit] = useState(false);
   const [guestbookText, setGuestbookText] = useState("");
+  const [guestbookError, setGuestbookError] = useState("");
+  const [guestbookSending, setGuestbookSending] = useState(false);
+  const [signed, setSigned] = useState(false); // just signed: show the save code
+
+  // Fetch the latest notes each time the wall is opened
+  useEffect(() => {
+    if (showVisitorGallery) loadGuestbook();
+  }, [showVisitorGallery, loadGuestbook]);
   const [selectedVisitorReview, setSelectedVisitorReview] = useState(null); // to read a past guest NPC review
 
   const keysPressed = useRef({});
+  // Directions that were held while going through a door. Ignored until let go:
+  // both doors face up, so a held key would bounce the player back and forth.
+  const heldThroughDoor = useRef({});
+  const [showGrid, setShowGrid] = useState(false);
   const playerCoords = useRef({ col: 7.5, row: 6.5 });
   const lastStepSound = useRef(0);
   const clickTarget = useRef(null);
@@ -494,6 +766,14 @@ export default function InteractiveAvatar() {
   };
 
   // Convert custom specs back into custom color & style specs for Sprite
+  // Puts a saved look back on
+  const wear = (look) => {
+    const set = {
+      hat: setSelectedHatColor, skin: setSelectedSkinColor, shirt: setSelectedShirtColor, pants: setSelectedPantsColor,
+      hairStyle: setHairStyle, outfitType: setOutfitType, pantsType: setPantsType, faceStyle: setFaceStyle,
+    };
+    for (const [k, v] of Object.entries(look)) set[k]?.(v);
+  };
   const customColors = {
     hat: selectedHatColor,
     skin: selectedSkinColor,
@@ -515,7 +795,10 @@ export default function InteractiveAvatar() {
   const mapIdRef = useRef('room');
   const [isWarping, setIsWarping] = useState(false);
   // Live status from Telegram (bot/) and day/night by the visitor's clock
-  const { status: liveStatus, song: liveSong } = useLiveStatus();
+  const { status: liveStatus, song: liveSong, note: liveNote } = useLiveStatus();
+  // The sticky note: whichever is newer, sent from Telegram or saved in MY STUFF
+  const savedNote = { lines: content.now, since: Math.max(0, ...content.now.map(n => Number(n.at) || 0)) };
+  const note = liveNote && liveNote.since >= savedNote.since ? liveNote : savedNote;
   const isNight = useIsNight();
   const raghavAway = liveStatus?.place === 'away' || Boolean(liveStatus?.place?.startsWith('town'));
   const liveStatusRef = useRef(null);
@@ -524,6 +807,8 @@ export default function InteractiveAvatar() {
   liveSongRef.current = liveSong;
   const warpingRef = useRef(false);
   const loreIdxRef = useRef({});
+  const activityRef = useRef(null); // the activity just opened (spot id)
+  const cardRef = useRef(CARDS[0]);
   const stepAccumulator = useRef(0);
   const energyLevelRef = useRef(100);
 
@@ -586,6 +871,9 @@ export default function InteractiveAvatar() {
       if (station === 'football') handleInspect('football');
       if (station === 'bike') {
         setIsRiding(r => !r);
+        setDialogueText(isRiding
+          ? '🏍️ Hopped off the bike.'
+          : '🏍️ Riding! Press B any time to hop off.');
         playSound('chime');
       }
       if (station === 'arcade') handleInspect('anime');
@@ -603,6 +891,7 @@ export default function InteractiveAvatar() {
 
   // Shared handler for PC project selection (mouse + D-pad)
   const PC_PROJECTS = [
+    { id: 'tech', title: '🧰 Tech Stack', desc: 'What I build with.' },
     { id: 'scraper', title: '🔮 Jujutsu Stock Scraper', desc: 'Node.js web scraper indexing fandom stock prices.' },
     { id: 'rpg', title: '🏡 Cozy RPG Room Engine', desc: 'React single page game engine. Layout shifts: 0!' },
     { id: 'tactics', title: '⚽ UEFA Tactics Backtracker', desc: 'Graph algorithm mapping Champions League formations.' }
@@ -664,6 +953,26 @@ export default function InteractiveAvatar() {
       const isArrow = ['arrowup', 'arrowdown', 'arrowleft', 'arrowright'].includes(k);
       if (typing && e.key !== 'Escape' && e.key !== 'Enter') return;
 
+      // Campfire story: A = next line (the last one opens the trek log), B = leave
+      const cs = campStoryRef.current;
+      if (cs && cs.phase !== 'leaving' && (isConfirm || isBack)) {
+        e.preventDefault();
+        const lines = campLines();
+        const last = cs.line + 1 >= lines.length;
+        if (cs.phase === 'telling' && isConfirm && !last) {
+          const line = cs.line + 1;
+          setCampStory({ phase: 'telling', line });
+          setDialogueText(lines[line]);
+          playSound('step');
+        } else if (cs.phase === 'telling' || isBack) {
+          const openDiary = isConfirm && cs.phase === 'telling';
+          setCampStory({ phase: 'leaving', line: 0 });
+          setDialogueText(openDiary ? '📖 Raghav hands you his trek log and heads back home.' : '🔥 [Raghav]: Catch you later!');
+          if (openDiary) { setAlbum('treks'); quest('camp'); }
+        }
+        return;
+      }
+
       // Fullscreen minigames own their keys (incl. B/Esc to quit)…
       if (showFullscreenSoccer) return;
       if (showFullscreenBiking) {
@@ -696,16 +1005,20 @@ export default function InteractiveAvatar() {
         else if (selectedGalleryProfile) setSelectedGalleryProfile(null);
         else if (selectedVisitorReview) setSelectedVisitorReview(null);
         else if (showVisitorGallery) setShowVisitorGallery(false);
-        else if (showTravelDiary) setShowTravelDiary(false);
         else if (showCarousel) setShowCarousel(false);
         else if (showKitchen) { setShowKitchen(false); setCookingItem(null); setCookingProgress(0); }
         else if (showTrivia) setShowTrivia(false);
-        else if (showMangaLounge) setShowMangaLounge(false);
         else if (showClimbingQTE) setShowClimbingQTE(false);
         else if (showTacticalBlueprints) setShowTacticalBlueprints(false);
         else if (showPCProjects) setShowPCProjects(false);
         else if (activeGameStation) setActiveGameStation(null);
         else if (activeItemId) setActiveItemId(null);
+        else if (isRiding && gameStarted) {
+          // B anywhere in the overworld gets you off the bike
+          setIsRiding(false);
+          setDialogueText('🏍️ Hopped off the bike. Press A at the motorcycle to ride again.');
+        }
+        else if (!gameStarted && !onTitle) setOnTitle(true);
         else closed = false;
         if (closed) {
           e.preventDefault();
@@ -757,11 +1070,12 @@ export default function InteractiveAvatar() {
         if (isArrow) {
           e.preventDefault();
           playSound('step');
-          const d = k === 'arrowleft' ? -1 : k === 'arrowright' ? 1 : k === 'arrowup' ? -2 : 2;
-          setMenuRow(i => (i + d + KITCHEN_MENU.length) % KITCHEN_MENU.length);
+          const jump = food.menu.length > 3 ? 2 : 1;
+          const d = k === 'arrowleft' ? -1 : k === 'arrowright' ? 1 : k === 'arrowup' ? -jump : jump;
+          setMenuRow(i => (i + d + food.menu.length) % food.menu.length);
         } else if (isConfirm) {
           e.preventDefault();
-          handleCookFood(KITCHEN_MENU[menuRow]);
+          handleCookFood(food.menu[menuRow]);
         }
         return;
       }
@@ -771,7 +1085,7 @@ export default function InteractiveAvatar() {
         if (k === 'arrowup' || k === 'arrowdown') {
           e.preventDefault();
           const cur = PC_PROJECTS.findIndex(p => p.id === pcActiveProject);
-          selectPcProject(PC_PROJECTS[(cur + (k === 'arrowdown' ? 1 : 2)) % 3].id);
+          selectPcProject(PC_PROJECTS[(cur + (k === 'arrowdown' ? 1 : PC_PROJECTS.length - 1)) % PC_PROJECTS.length].id);
         }
         return;
       }
@@ -794,33 +1108,11 @@ export default function InteractiveAvatar() {
         return;
       }
 
-      if (showMangaLounge) {
-        if (isConfirm) {
-          e.preventDefault();
-          playSound('chime');
-          setShowMangaLounge(false);
-          setShowTrivia(true);
-          setCurrentQuestionIdx(0);
-          setCorrectStreak(0);
-          setTriviaResult(null);
-        }
-        return;
-      }
-
       if (showCarousel) {
         if (k === 'arrowleft' || k === 'arrowright') {
           e.preventDefault();
           playSound('step');
           setCarouselIdx(p => (k === 'arrowleft' ? (p === 0 ? polaroids.length - 1 : p - 1) : (p === polaroids.length - 1 ? 0 : p + 1)));
-        }
-        return;
-      }
-
-      if (showTravelDiary) {
-        if (k === 'arrowleft' || k === 'arrowright') {
-          e.preventDefault();
-          playSound('step');
-          setDiaryIdx(p => (k === 'arrowleft' ? (p - 1 + travelSlides.length) % travelSlides.length : (p + 1) % travelSlides.length));
         }
         return;
       }
@@ -840,6 +1132,7 @@ export default function InteractiveAvatar() {
 
       // ── Character-creation screen: full D-pad walkthrough ──
       if (!gameStarted) {
+        if (onTitle) return; // the title screen has its own keys
         const rows = CREATION_ROW_SIZES.length;
         if (isArrow) {
           e.preventDefault();
@@ -866,7 +1159,7 @@ export default function InteractiveAvatar() {
           // A / E / Enter always enters the room, as the "ENTER ROOM [A]"
           // button promises — ◀ ▶ already apply the highlighted option, so A
           // re-applying it did nothing visible (on phones A never started)
-          handleStartGame();
+          startGameRef.current();
         }
         return;
       }
@@ -874,39 +1167,105 @@ export default function InteractiveAvatar() {
 
     window.addEventListener('keydown', handler);
     return () => window.removeEventListener('keydown', handler);
-  }, [gameStarted, menuRow, menuCol, activeGameStation, showTrivia, triviaResult, triviaHidden, triviaHintUsed,
-      showKitchen, cookingItem, showCarousel, showTravelDiary, showVisitorGallery, selectedGalleryProfile,
+  }, [gameStarted, onTitle, menuRow, menuCol, activeGameStation, showTrivia, triviaResult, triviaHidden, triviaHintUsed,
+      showKitchen, foodPlace, cookingItem, showCarousel, showVisitorGallery, selectedGalleryProfile,
       selectedVisitorReview, showGuestbookSubmit, showPCProjects, pcActiveProject,
       showTacticalBlueprints, showMangaLounge, showClimbingQTE, showFullscreenSoccer, showFullscreenBiking,
-      bikeSelected, activeItemId, guestbookEntries, currentQuestionIdx, playerStats]);
+      bikeSelected, activeItemId, guestbookEntries, currentQuestionIdx, playerStats, isRiding]);
 
   // ── Raghav NPC brain: wander → act → repeat ──────────────────────────────
   // Picks a random activity station, paths there avoiding walls, faces it, shows
   // a thought bubble for a few seconds, then heads to the next one.
   useEffect(() => {
     if (!gameStarted) return;
-    const SPEED = 0.07; // cells per tick
     let lastDir = 'down';
     const id = setInterval(() => {
       const s = raghavBrain.current;
+      const SPEED = s.current?.hurry ? 0.17 : 0.07; // cells per tick
+
+      const me = playerCoords.current;
+      const together = mapIdRef.current === 'room' && !popupRef.current;
+      const gap = Math.hypot(s.pos.col + 0.5 - me.col, s.pos.row + 0.5 - me.row);
+
+      // Standing still for a minute: he comes over to check on you
+      if (!together || !movedAtRef.current) movedAtRef.current = Date.now();
+      else if (!askedIdleRef.current && !s.script.length && !s.current && Date.now() - movedAtRef.current > 60000) {
+        askedIdleRef.current = true;
+        Object.assign(s, { mode: 'idle', path: [], script: [{ goal: 'player', face: 'player', thought: '🫣 you okay?', ms: 5000,
+          say: '🧑‍💻 [Raghav]: You have been standing there for a minute. You okay?' }] });
+        setRaghavThought(null);
+      }
 
       if (s.mode === 'acting') {
         if (Date.now() >= s.actUntil) { s.mode = 'idle'; setRaghavThought(null); }
+        // You walk up while he's busy: he looks up and says something
+        else if (together && !s.script.length && gap < 1.9 && s.actUntil - Date.now() > 1500 && Date.now() - noticedAtRef.current > 30000) {
+          noticedAtRef.current = Date.now();
+          setRaghavDirection(faceToward({ col: s.pos.col + 0.5, row: s.pos.row + 0.5 }, me));
+          setRaghavThought(noticed(moodRef.current));
+          s.actUntil = Date.now() + 3000;
+        }
         return;
       }
 
+      // Reached a scripted step: face, say the line, hold for a moment
+      const arriveScripted = () => {
+        const st = s.current;
+        s.current = null;
+        const dir = st.face === 'player' ? faceToward(s.pos, playerCoords.current)
+          : st.face === 'cat' ? faceToward(s.pos, CAT_SPOTS[catSpotRef.current]) : st.dir;
+        if (st.face) noticedAtRef.current = Date.now();
+        setRaghavDirection(dir);
+        lastDir = dir;
+        setRaghavThought(st.thought);
+        if (st.say && !nearObjectRef.current) setDialogueText(st.say);
+        s.mode = 'acting';
+        s.actUntil = Date.now() + (st.ms || 3500);
+      };
+
       if (s.mode === 'idle' || s.path.length === 0) {
+        const start = { col: Math.round(s.pos.col), row: Math.round(s.pos.row) };
+        // Scripted steps (greeting the player, showing them around) come first
+        if (s.script.length) {
+          const step = s.script.shift();
+          let goal = step;
+          if (step.goal) {
+            // a free tile next to the player (or the cat), nearest to Raghav
+            const cat = CAT_SPOTS[catSpotRef.current];
+            const pc = step.goal === 'cat' ? cat.col : Math.floor(playerCoords.current.col);
+            const pr = step.goal === 'cat' ? cat.row : Math.floor(playerCoords.current.row);
+            goal = [[1, 0], [-1, 0], [0, 1], [0, -1]]
+              .map(([dc, dr]) => ({ col: pc + dc, row: pr + dr }))
+              .filter(t => !isRoomTileSolid(t.col, t.row))
+              .sort((a, b) => Math.hypot(a.col - start.col, a.row - start.row) - Math.hypot(b.col - start.col, b.row - start.row))[0];
+          }
+          const path = goal && findPath(start, { col: goal.col, row: goal.row });
+          if (!path) return; // can't reach it: skip this step
+          s.current = step;
+          s.path = path;
+          s.mode = 'walking';
+          if (path.length === 0) arriveScripted(); // already standing there
+          return;
+        }
         let idx;
         const pinned = PLACE_STATION[liveStatusRef.current?.place];
+        const habit = Math.random() < 0.45 ? routine() : null; // what he usually does at this hour
+        s.habit = null;
         if (pinned !== undefined) idx = pinned;
-        else {
+        else if (Math.random() < 0.12) {
+          s.script.push({ goal: 'cat', face: 'cat', thought: '🐈 pspspsps', ms: 4500 });
+          return;
+        } else if (habit && habit.station !== s.stationIdx) {
+          idx = habit.station;
+          s.habit = habit.thought;
+        } else {
           do { idx = Math.floor(Math.random() * RAGHAV_STATIONS.length); }
           while (idx === s.stationIdx && RAGHAV_STATIONS.length > 1);
         }
         const goal = RAGHAV_STATIONS[idx];
-        const start = { col: Math.round(s.pos.col), row: Math.round(s.pos.row) };
         const path = findPath(start, { col: goal.col, row: goal.row });
-        if (!path) { s.mode = 'idle'; return; }
+        if (!path || path.length === 0) { s.mode = 'idle'; return; }
+        s.current = null;
         s.stationIdx = idx;
         s.path = path;
         s.mode = 'walking';
@@ -926,22 +1285,77 @@ export default function InteractiveAvatar() {
       if (dist < SPEED) {
         s.pos = { col: next.col, row: next.row };
         s.path.shift();
-        if (s.path.length === 0) {
+        if (s.path.length === 0 && s.current) {
+          arriveScripted();
+        } else if (s.path.length === 0) {
           const st = RAGHAV_STATIONS[s.stationIdx];
           setRaghavDirection(st.dir);
           lastDir = st.dir;
           const ls = liveStatusRef.current;
-          setRaghavThought(PLACE_STATION[ls?.place] === s.stationIdx ? `${ls.emoji} ${ls.text}` : st.thought);
+          setRaghavThought(PLACE_STATION[ls?.place] === s.stationIdx ? `${ls.emoji} ${ls.text}` : s.habit || st.thought);
+          if (st.seat) s.pos = { ...st.seat };
           s.mode = 'acting';
-          s.actUntil = Date.now() + 3500 + Math.random() * 2500;
+          s.actUntil = Date.now() + (st.seat ? 4000 : 0) + 3500 + Math.random() * 2500;
         }
       } else {
         s.pos = { col: s.pos.col + (dc / dist) * SPEED, row: s.pos.row + (dr / dist) * SPEED };
       }
-      setRaghavPos({ col: s.pos.col, row: s.pos.row });
+      moveActor(raghavElRef.current, s.pos.col + 0.5, s.pos.row + 0.5);
     }, 33);
     return () => clearInterval(id);
   }, [gameStarted]);
+
+  // Sunset quotes: one for seven seconds, then a little quiet
+  useEffect(() => {
+    if (!MAPS[mapId].raghav) return;
+    const order = shuffled(SUNSET_QUOTES);
+    let i = 0, timer;
+    const speak = () => {
+      setSunsetQuote(order[i++ % order.length]);
+      timer = setTimeout(() => { setSunsetQuote(null); timer = setTimeout(speak, 2500); }, 7000);
+    };
+    timer = setTimeout(speak, 1800);
+    return () => { clearTimeout(timer); setSunsetQuote(null); };
+  }, [mapId]);
+
+  // Campfire story walk: out of the house to the fire, then back home
+  const campPhase = campStory?.phase;
+  useEffect(() => {
+    if (campPhase !== 'arriving' && campPhase !== 'leaving') return;
+    const leaving = campPhase === 'leaving';
+    const from = leaving ? CAMP_SEAT : TOWN_DOOR;
+    const to = leaving ? TOWN_DOOR : CAMP_SEAT;
+    const path = findPath(from, to, (c, r) => isMapTileSolid('town', c, r)) || [];
+    let pos = { col: from.col, row: from.row };
+    setTownRaghav({ ...pos, dir: 'down', thought: leaving ? null : '🔥 coming!' });
+    const SPEED = 0.12;
+    const id = setInterval(() => {
+      if (isPausedRef.current) return;
+      const next = path[0];
+      if (!next) {
+        clearInterval(id);
+        if (leaving) { setTownRaghav(null); setCampStory(null); }
+        else {
+          setTownRaghav({ ...pos, dir: CAMP_SEAT.dir, thought: null });
+          setCampStory({ phase: 'telling', line: 0 });
+          setDialogueText(CAMP_STORY[0]);
+          playSound('chime');
+        }
+        return;
+      }
+      const dc = next.col - pos.col, dr = next.row - pos.row;
+      const dist = Math.hypot(dc, dr) || 1;
+      const dir = faceToward(pos, next);
+      if (dist < SPEED) { pos = { col: next.col, row: next.row }; path.shift(); }
+      else pos = { col: pos.col + (dc / dist) * SPEED, row: pos.row + (dr / dist) * SPEED };
+      setTownRaghav(t => t && { ...t, ...pos, dir });
+    }, 33);
+    return () => clearInterval(id);
+  }, [campPhase]);
+
+  // Keep the collision map in step with the map on screen (a remount or hot
+  // reload resets mapId to 'room' while mapConfig still had the old map)
+  useEffect(() => { setActiveMap(mapId); mapIdRef.current = mapId; }, [mapId]);
 
   useEffect(() => {
     energyLevelRef.current = energyLevel;
@@ -950,8 +1364,8 @@ export default function InteractiveAvatar() {
   // ── Quest toasts: celebrate progress the moment it happens ───────────────
   const prevInspectedCount = useRef(0);
   useEffect(() => {
-    const MAIN_LANDMARKS = ['profile', 'bouldering', 'anime', 'trekking', 'football'];
-    if (inspectedItems.length > prevInspectedCount.current) {
+    const MAIN_LANDMARKS = ['profile', 'bouldering', 'anime', 'trekking', 'tacticboard'];
+    if (inspectedItems.length === prevInspectedCount.current + 1) { // more at once: a loaded save
       const newest = inspectedItems[inspectedItems.length - 1];
       if (MAIN_LANDMARKS.includes(newest)) {
         const done = MAIN_LANDMARKS.filter(m => inspectedItems.includes(m)).length;
@@ -988,8 +1402,8 @@ export default function InteractiveAvatar() {
 
   // Real-world photography images for projector carousel
   const polaroids = [
-    { src: '/bouldering.webp', caption: "Scaling local V5 block walls in high friction rubber." },
-    { src: '/trekking.webp', caption: "Surviving GR20 nature hikes with heavy packs." },
+    { src: '/bouldering.webp', caption: "Climbing. Best so far: V4." },
+    { src: '/trekking.webp', caption: "Somewhere in the Sahyadris, hopefully on the right trail." },
     { src: '/anime.webp', caption: "Cataloging the ancient weeb archives." },
     { src: '/football.webp', caption: "Champions League tactical backseat backseat driver boards." },
     { src: '/profile.webp', caption: "Main Spawning Spooky Workspace command deck." }
@@ -1016,34 +1430,58 @@ export default function InteractiveAvatar() {
 
   // Typewriter effect (deterministic slice so first character 'W' is never dropped)
   useEffect(() => {
+    // Leave out a "🔥 [Raghav]: " at the start before typing, or it flashes by.
+    // Whole characters at a time: half an emoji shows as a different one.
+    const text = dialogueText.replace(/^\S+\s\[[^\]]*\]:\s*/, '');
+    const chars = window.Intl?.Segmenter ? Array.from(new Intl.Segmenter().segment(text), s => s.segment) : Array.from(text);
     let currentLen = 0;
     setDisplayedText("");
     const typingInterval = setInterval(() => {
       currentLen++;
-      setDisplayedText(dialogueText.slice(0, currentLen));
-      if (currentLen >= dialogueText.length) {
+      setDisplayedText(chars.slice(0, currentLen).join(''));
+      if (currentLen >= chars.length) {
         clearInterval(typingInterval);
       }
     }, 18);
     return () => clearInterval(typingInterval);
   }, [dialogueText]);
 
+  // The text box empties itself: nothing lingers once you've had time to read it.
+  // Standing at a spot (or hearing the campfire story) keeps its text up.
+  useEffect(() => {
+    if (!dialogueText || nearObject || campStory) return;
+    const t = setTimeout(() => setDialogueText(''), 2200 + dialogueText.length * 45);
+    return () => clearTimeout(t);
+  }, [dialogueText, nearObject, campStory]);
+
+  // The quest board turns to its next notice by itself; pressing A does it sooner
+  useEffect(() => {
+    if (!nearObject?.rotate || isPaused) return;
+    const t = setTimeout(() => {
+      const i = loreIdxRef.current[nearObject.id] || 0;
+      setDialogueText(nearObject.lore[i % nearObject.lore.length]);
+      loreIdxRef.current[nearObject.id] = i + 1;
+    }, dialogueText === nearObject.dialogue ? 2500 : 8000);
+    return () => clearTimeout(t);
+  }, [dialogueText, nearObject, isPaused]);
+
   // Proximity triggers and Raghav NPC AI
   const checkProximity = (col, row) => {
     const map = MAPS[mapIdRef.current];
     const c = Math.floor(col), r = Math.floor(row);
-    // Activity spots and doors trigger only when standing on their tile
-    let foundNearby = map.spots.find(sp => sp.col === c && sp.row === r) || warpSpotAt(col, row);
+    const within = (o, range) => Math.hypot(o.col + 0.5 - col, o.row + 0.5 - row) <= range;
+    setCloseSpots(map.spots.filter(sp => within(sp, GLOW_RANGE)).map(sp => sp.id).join(' '));
+    let foundNearby = map.spots.find(sp => within(sp, SPOT_RANGE)) || warpSpotAt(col, row);
 
     if (mapIdRef.current === 'room') {
       // 🐈 Easter egg: the wandering cat (standing on cat tile)
       const cat = CAT_SPOTS[catSpot];
-      if (cat.col === c && cat.row === r) {
+      if (within(cat, SPOT_RANGE)) {
         foundNearby = {
           id: 'cat',
           title: '??? · A Cat',
           symbol: '🐈',
-          dialogue: "🐈 A soft orange cat is loafing here, slowly blinking at you. It seems to own this room. Press E to pet.",
+          dialogue: "It owns this room.",
           inspectPrompt: 'PET THE CAT'
         };
       }
@@ -1052,15 +1490,13 @@ export default function InteractiveAvatar() {
       const rp = raghavBrain.current.pos;
       const ls = liveStatusRef.current;
       const home = !(ls?.place === 'away' || ls?.place?.startsWith('town'));
-      if (!foundNearby && home && Math.hypot(rp.col + 0.5 - col, rp.row + 0.5 - row) <= 0.85) {
+      if (!foundNearby && home && within(rp, rp.col === 9.85 ? 1.1 : RAGHAV_RANGE)) {
         foundNearby = {
           id: 'profile',
           title: 'Raghav · The Developer',
           symbol: '🧑‍💻',
-          dialogue: ls
-            ? `🧑‍💻 [Raghav]: Oh hey! Right now: ${ls.emoji} ${ls.text}${ls.detail ? ` (${ls.detail})` : ''}. Press E to inspect the developer.`
-            : "🧑‍💻 [Raghav]: Oh hey — you caught me! Press E to inspect the developer (stats, story & projects).",
-          inspectPrompt: 'INSPECT DEVELOPER'
+          dialogue: ls ? `Right now: ${ls.emoji} ${ls.text}${ls.detail ? ` (${ls.detail})` : ''}` : "That's me. Say hi!",
+          inspectPrompt: 'TALK'
         };
       }
     }
@@ -1073,9 +1509,7 @@ export default function InteractiveAvatar() {
       }
     } else {
       if (nearObjectRef.current !== null) {
-        setDialogueText(mapIdRef.current === 'room'
-          ? "Welcome to my cozy overworld space! Walk up to items to inspect, or click tiles."
-          : `${MAPS[mapIdRef.current].icon} ${MAPS[mapIdRef.current].name}: walk around and press A on anything that glows.`);
+        setDialogueText('');
         nearObjectRef.current = null;
         setNearObject(null);
       }
@@ -1102,9 +1536,14 @@ export default function InteractiveAvatar() {
     }
   };
 
+  // Light up whatever is close to where the player starts
+  useEffect(() => {
+    if (gameStarted) checkProximity(playerCoords.current.col, playerCoords.current.row);
+  }, [gameStarted]);
+
   // A door's standing tile acts like an activity spot: A/E walks through it
   const warpSpotAt = (col, row) => {
-    const warp = getWarpAt(Math.floor(col), Math.floor(row));
+    const warp = getWarpAt(col, row);
     if (!warp) return null;
     const dest = MAPS[warp.to];
     return {
@@ -1124,20 +1563,31 @@ export default function InteractiveAvatar() {
     setIsWarping(true);
     if (isAudioEnabledRef.current) playSound('chime');
     clickTarget.current = null;
+    heldThroughDoor.current = { ...keysPressed.current };
     keysPressed.current = {};
     setTimeout(() => {
       const dest = MAPS[warp.to];
+      for (const w of dest.warps) new Image().src = MAPS[w.to].background; // so the next door opens at once
+      // leaving town mid-story: Raghav goes home too
+      if (campStoryRef.current) { setCampStory(null); setTownRaghav(null); }
+      if (warp.to === 'room' && !greetedBackRef.current) {
+        greetedBackRef.current = true;
+        Object.assign(raghavBrain.current, {
+          mode: 'idle', path: [], current: null,
+          script: [{ goal: 'player', face: 'player', thought: '👋 welcome back!', ms: 2500 }],
+        });
+      }
       setActiveMap(warp.to);
       mapIdRef.current = warp.to;
       setMapId(warp.to);
       playerCoords.current = { col: warp.toCol + 0.5, row: warp.toRow + 0.5 };
-      setPlayerPos({ ...playerCoords.current });
       directionRef.current = warp.toDir;
       setDirection(warp.toDir);
       nearObjectRef.current = null;
       setNearObject(null);
       currentSectionIdRef.current = null;
-      setDialogueText(`${dest.icon} ${dest.name}`);
+      setDialogueText('');
+      checkProximity(playerCoords.current.col, playerCoords.current.row);
       setActiveSectionBanner({ id: `map-${warp.to}`, name: dest.name, icon: dest.icon });
       if (sectionBannerTimerRef.current) clearTimeout(sectionBannerTimerRef.current);
       sectionBannerTimerRef.current = setTimeout(() => setActiveSectionBanner(null), 3000);
@@ -1145,17 +1595,154 @@ export default function InteractiveAvatar() {
     }, 250);
   };
 
-  const isModalOpen = !gameStarted || isPaused || showFullscreenSoccer || showFullscreenBiking || showTravelDiary || showCarousel || showVisitorGallery || showKitchen || showTrivia || showMangaLounge || showGuestbookSubmit || showClimbingQTE || showTacticalBlueprints || showPCProjects || Boolean(activeGameStation) || Boolean(selectedGalleryProfile) || Boolean(selectedVisitorReview) || Boolean(activeItemId);
+  // Talking to him: something he really thinks, out of what he wrote in MY STUFF
+  const talk = () => {
+    const t = talkRef.current;
+    const lines = smallTalk({ ...moodRef.current, content: getContent() }).filter(l => l !== t.last);
+    if (lines.length) t.last = lines[Math.floor(Math.random() * lines.length)];
+    setDialogueText(`🧑‍💻 [Raghav]: ${t.last}`);
+    callRaghav('💬');
+    if (isAudioEnabledRef.current) playSound('chime');
+  };
+
+  // Beating him on Real Life puts your name on the trophy, for everyone to see
+  const winTrophy = async (game) => {
+    unlockBadge('Beat Raghav IRL');
+    try {
+      const res = await fetch(TROPHIES_URL, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: playerName, game }),
+      });
+      if (!res.ok) throw new Error(res.status);
+      pushToast('🏆 You beat him for real! Your name is on the trophy', '#ffd166');
+    } catch { pushToast("🏆 You beat him for real! (The engraver is out: your name wasn't saved)", '#ffd166'); }
+  };
+  useEffect(() => {
+    if (soccerMatchEnd && soccerDifficulty === 'real' && soccerPlayerScore > soccerAIScore) winTrophy('football');
+  }, [soccerMatchEnd]);
+
+  // Raghav walks up to the player (or turns round if he's already there) and stays a while
+  const callRaghav = (thought) => {
+    const place = liveStatusRef.current?.place;
+    if (place === 'away' || place?.startsWith('town')) return;
+    const s = raghavBrain.current, p = playerCoords.current;
+    const coming = [s.script[0], s.current].find(step => step?.goal === 'player');
+    if (coming) { coming.thought = thought; return; } // already on his way
+    if (Math.hypot(s.pos.col + 0.5 - p.col, s.pos.row + 0.5 - p.row) > 1.7) {
+      Object.assign(s, { mode: 'idle', path: [], current: null, script: [{ goal: 'player', face: 'player', thought, ms: 9000, hurry: true }] });
+      setRaghavThought(null);
+      return;
+    }
+    s.mode = 'acting';
+    s.actUntil = Date.now() + 9000;
+    setRaghavDirection(faceToward({ col: s.pos.col + 0.5, row: s.pos.row + 0.5 }, p));
+    setRaghavThought(thought);
+  };
+
+  const respawn = () => {
+    setDead(false); setSuttas(0); setBeers(0); setSmoking(0); setSlowed(false); setTipsy(0);
+    setIsRiding(false);
+    setEnergyLevel(100);
+    doWarp({ to: 'room', toCol: 7, toRow: 5, toDir: 'down' });
+    pushToast('☕ Second life. Chai only this time.');
+  };
+
+  const campSeated = campStory?.phase === 'arriving' || campStory?.phase === 'telling';
+  const isModalOpen = !gameStarted || isPaused || campSeated || showFullscreenSoccer || showFullscreenBiking || dead || showMyStuff || Boolean(album) || Boolean(sheet) || showCarousel || showPool || showVisitorGallery || showKitchen || showTrivia || showMangaLounge || showGuestbookSubmit || showClimbingQTE || showTacticalBlueprints || showPCProjects || Boolean(activeGameStation) || Boolean(selectedGalleryProfile) || Boolean(selectedVisitorReview) || Boolean(activeItemId);
+
+  // Closing an activity: Raghav tells one of his own stories about it, if he wrote any
+  useEffect(() => {
+    if (isModalOpen || !activityRef.current) return;
+    const spot = activityRef.current;
+    activityRef.current = null;
+    const lines = spot === 'trekking' ? [] : storiesAt(spot); // the campfire has its own way
+    if (!lines.length) return;
+    const i = loreIdxRef.current[spot] || 0;
+    loreIdxRef.current[spot] = i + 1;
+    setDialogueText(`🧑‍💻 [Raghav]: ${lines[i % lines.length]}`);
+  }, [isModalOpen]);
+
+  popupRef.current = isModalOpen;
+  moodRef.current = { name: playerName, smoking: Boolean(smoking), tipsy: Boolean(tipsy), note };
 
   // Tell the page when an in-game popup (trivia, kitchen, diary, minigames…)
   // is open. On phones, index.css then expands the game screen to fill the
   // display — popups are positioned inside it and were cramped into ~300px.
   // (the item-inspect card is App's own fixed overlay, so it doesn't count)
-  const popupOpen = gameStarted && isModalOpen && !isPaused && !activeItemId;
+  const popupOpen = gameStarted && isModalOpen && !isPaused && !activeItemId && !campSeated;
   useEffect(() => {
     document.body.classList.toggle('game-popup-open', popupOpen);
     return () => document.body.classList.remove('game-popup-open');
   }, [popupOpen]);
+
+  // ── 3D view (V or the corner button). three.js only loads once it's wanted. ──
+  const [view3D, setView3D] = useState(() => {
+    try { return localStorage.getItem('raghav_rpg_view') === '3d'; } catch { return false; }
+  });
+  const [World3D, setWorld3D] = useState(null);
+  const [gpuResets, setGpuResets] = useState(0); // part of the key: a reset rebuilds the 3D view
+  const in3D = view3D && Boolean(World3D);
+
+  // The room's left wall is straight in 3D and slanted in the painting. Going back
+  // to 2D from the corner behind the slant, step to the nearest free floor.
+  useEffect(() => {
+    setStraightWalls(in3D);
+    const p = playerCoords.current;
+    if (in3D || !isBlocked(mapIdRef.current, p.col, p.row)) return;
+    let best = null;
+    for (let col = 0.5; col < MAP_COLS; col += 0.25) for (let row = 0.5; row < MAP_ROWS; row += 0.25) {
+      const d = Math.hypot(col - p.col, row - p.row);
+      if ((!best || d < best.d) && !isBlocked(mapIdRef.current, col, row)) best = { col, row, d };
+    }
+    if (!best) return;
+    playerCoords.current = { col: best.col, row: best.row };
+    moveActor(playerElRef.current, best.col, best.row);
+  }, [in3D]);
+
+  const switchView = (to3D) => {
+    setView3D(to3D);
+    try { localStorage.setItem('raghav_rpg_view', to3D ? '3d' : '2d'); } catch { /* storage blocked: lasts this session */ }
+  };
+  // Back to 2D for now. The saved choice stays 3D, so the next visit tries again.
+  const fail3D = (reason) => {
+    setView3D(false);
+    pushToast(reason === 'webgl'
+      ? '🕹️ 3D needs WebGL. Turn on hardware acceleration in your browser'
+      : "🕹️ 3D didn't load. Reload the page to try again");
+  };
+  // The graphics chip was reset (sleep, driver restart, too many tabs): rebuild, give up after 3
+  const lost3D = () => (gpuResets < 3 ? setGpuResets(n => n + 1) : fail3D('load'));
+
+  useEffect(() => {
+    if (!view3D || World3D || !gameStarted) return;
+    let cancelled = false;
+    const load = () => import('./World3D');
+    load()
+      .catch(() => new Promise(ok => setTimeout(ok, 1200)).then(load))
+      .then(m => { if (!cancelled) setWorld3D(() => m.default); })
+      .catch(() => { if (!cancelled) fail3D('load'); });
+    return () => { cancelled = true; };
+  }, [view3D, World3D, gameStarted]);
+
+  useEffect(() => {
+    if (isModalOpen) return;
+    const onKey = (e) => {
+      if (e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
+      if (['INPUT', 'TEXTAREA'].includes(e.target?.tagName)) return;
+      const key = (e.key || '').toLowerCase();
+      if (key === 'v') switchView(!view3D);
+      if (key === 'q') setSheet('quests');
+      if (key === 't') setSheet('goto');
+      if (key === 'g' && GRID_ALLOWED) setShowGrid(on => !on);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [isModalOpen, view3D]);
+
+  // Dev-only console hook for testing: __dw.warp({to, toCol, toRow, toDir}), __dw.pos.current
+  useEffect(() => {
+    if (!import.meta.env.DEV) return;
+    window.__dw = { warp: doWarp, pos: playerCoords, mapId: mapIdRef, raghav: raghavBrain };
+  });
 
   // Clear any stuck inputs when modal opens or closes
   useEffect(() => {
@@ -1192,6 +1779,7 @@ export default function InteractiveAvatar() {
       if (e.key === 'ArrowLeft') keysPressed.current['a'] = true;
       if (e.key === 'ArrowRight') keysPressed.current['d'] = true;
       
+      if (e.key.startsWith('Arrow')) clickTarget.current = null; // steering drops a tapped route
       if (['w', 'a', 's', 'd'].includes(key)) {
         keysPressed.current[key] = true;
         clickTarget.current = null;
@@ -1211,6 +1799,7 @@ export default function InteractiveAvatar() {
         playSound('konami');
         setDialogueText("✨ SECRET KONAMI CODE UNLOCKED! Cheats Activated: +99 Charisma. Side Quest Complete!");
         setKonamiUnlocked(true);
+        quest('konami');
       }
     };
 
@@ -1223,12 +1812,14 @@ export default function InteractiveAvatar() {
       if (['w', 'a', 's', 'd', 'e', ' ', 'b'].includes(key)) {
         keysPressed.current[key] = false;
       }
+      heldThroughDoor.current[{ arrowup: 'w', arrowdown: 's', arrowleft: 'a', arrowright: 'd' }[key] || key] = false;
     };
 
     // Alt-tab / switching tabs while holding a key never delivers its keyup —
     // drop all held keys so the avatar doesn't keep walking on return.
     const handleBlur = () => {
       keysPressed.current = {};
+      heldThroughDoor.current = {};
     };
 
     window.addEventListener('keydown', handleKeyDown);
@@ -1294,26 +1885,41 @@ export default function InteractiveAvatar() {
           setEnergyLevel(prev => Math.max(0, prev - 1));
         }
       }
+      if (slowedRef.current) baseSpeed *= 0.45; // two suttas: no lungs left
       baseSpeed *= dt;
 
       let dx = 0;
       let dy = 0;
       let newDir = directionRef.current;
       let isMoving = false;
+      if (clickTarget.current || Object.values(keysPressed.current).some(Boolean)) {
+        movedAtRef.current = Date.now();
+        askedIdleRef.current = false;
+      }
 
       // WASD / Arrow
-      if (keysPressed.current['w']) { dy = -baseSpeed; newDir = 'up'; isMoving = true; }
-      else if (keysPressed.current['s']) { dy = baseSpeed; newDir = 'down'; isMoving = true; }
+      const steering = (k) => keysPressed.current[k] && !heldThroughDoor.current[k];
+      if (steering('w')) { dy = -baseSpeed; newDir = 'up'; isMoving = true; }
+      else if (steering('s')) { dy = baseSpeed; newDir = 'down'; isMoving = true; }
       
-      if (keysPressed.current['a']) { dx = -baseSpeed; newDir = 'left'; isMoving = true; }
-      else if (keysPressed.current['d']) { dx = baseSpeed; newDir = 'right'; isMoving = true; }
+      if (steering('a')) { dx = -baseSpeed; newDir = 'left'; isMoving = true; }
+      else if (steering('d')) { dx = baseSpeed; newDir = 'right'; isMoving = true; }
+
+      if (dx && dy) { dx *= Math.SQRT1_2; dy *= Math.SQRT1_2; } // diagonals aren't faster
+      if (tipsyRef.current && isMoving) { // two beers: no straight lines
+        const a = Math.sin(now / 480) * (tipsyRef.current > 2 ? 1 : 0.55);
+        [dx, dy] = [dx * Math.cos(a) - dy * Math.sin(a), dx * Math.sin(a) + dy * Math.cos(a)];
+      }
 
       // Interact inspect (Intercept Bike, Soccer Net, Arcade Cabinet for choice selections)
       if (keysPressed.current['e'] || keysPressed.current[' ']) {
         if (nearObjectRef.current) {
           const near = nearObjectRef.current;
           const type = near.action || near.id;
+          if (near.action && type !== 'cards' && type !== 'takes') activityRef.current = near.id; // he may have a story about it
+          const own = near.album && albumEntries(ALBUMS[near.album], getContent()).length > 0;
 
+          if (!near.warp) markSeen(near.id);
           if (near.warp) {
             doWarp(near.warp);
             keysPressed.current['e'] = false;
@@ -1332,17 +1938,73 @@ export default function InteractiveAvatar() {
             keysPressed.current['e'] = false;
             keysPressed.current[' '] = false;
           }
-          else if (near.id === 'music' && liveSongRef.current && !loreIdxRef.current.musicSongShown) {
-            setDialogueText(`🎵 On repeat right now: ${liveSongRef.current.title}`);
-            loreIdxRef.current.musicSongShown = true;
+          else if (type === 'panda') {
+            const here = mapIdRef.current, had = progressRef.current;
+            if (had[`panda.${here}`]) setDialogueText('🐼 Just the dent where the panda was sitting. You have it already.');
+            else {
+              quest(`panda.${here}`);
+              const found = ['room', 'town', 'beach'].filter(m => m === here || had[`panda.${m}`]).length;
+              setDialogueText(`🐼 You found a little panda! ${found} of 3. Raghav won one just like it at Imagicaa, first try.`);
+              if (isAudioEnabledRef.current) playSound('chime');
+            }
+            keysPressed.current['e'] = false;
+            keysPressed.current[' '] = false;
+          }
+          else if (type === 'cards') {
+            // A card trick, one step per press. Raghav comes over to do it.
+            const i = loreIdxRef.current[near.id] || 0;
+            if (i % 4 === 1) cardRef.current = CARDS[Math.floor(Math.random() * CARDS.length)];
+            const card = cardRef.current;
+            setDialogueText([
+              '🃏 [Raghav]: Wait, I have to show you this. Pick a card, any card!',
+              `🃏 You take the ${card}, put it back, and he shuffles far too well.`,
+              `🃏 [Raghav]: Don't tell me… the ${card}?`,
+              '🃏 It is your card. No, he will not tell you how it works.',
+            ][i % 4]);
+            loreIdxRef.current[near.id] = i + 1;
+            if (i % 4 === 3) quest('card');
+            callRaghav(['🃏 pick a card!', '🔀 shuffling…', '🤔 hmm…', '😏 magic.'][i % 4]);
+            if (isAudioEnabledRef.current) playSound('chime');
+            keysPressed.current['e'] = false;
+            keysPressed.current[' '] = false;
+          }
+          else if (type === 'takes') {
+            const takes = getContent().takes.map(t => t.text);
+            const fresh = takes.filter(t => t !== talkRef.current.last);
+            const take = fresh.length ? fresh[Math.floor(Math.random() * fresh.length)] : takes[0];
+            talkRef.current.last = take;
+            setDialogueText(take ? `🌶️ "${take}"` : '🌶️ The jar is empty. Raghav is still choosing which fight to start.');
+            if (take) quest('takes');
+            if (take && isAudioEnabledRef.current) playSound('chime');
+            keysPressed.current['e'] = false;
+            keysPressed.current[' '] = false;
+          }
+          else if (['travel', 'now', 'trophies'].includes(type)) {
+            setSheet(type);
+            keysPressed.current['e'] = false;
+            keysPressed.current[' '] = false;
+          }
+          else if (type === 'album' || own) {
+            setAlbum(near.album);
+            keysPressed.current['e'] = false;
+            keysPressed.current[' '] = false;
+          }
+          else if (near.id === 'beach-rocks' && deliver()) {
             keysPressed.current['e'] = false;
             keysPressed.current[' '] = false;
           }
           else if (near.lore) {
             // Lore spots: each press shows the next line, then loops
             const i = loreIdxRef.current[near.id] || 0;
-            setDialogueText(near.lore[i % near.lore.length]);
+            const lines = near.id === 'beach-rocks' // a new order every time round
+              ? [near.lore[0], ...SUNSET_QUOTES.map(q => `🌅 [Raghav]: ${q}`)]
+              : [...storiesAt(near.id), ...near.lore]; // his own stories first
+            if (near.id === 'music' && liveSongRef.current) lines.unshift(`🎵 On repeat right now: ${liveSongRef.current.title}`);
+            setDialogueText(lines[i % lines.length]);
             loreIdxRef.current[near.id] = i + 1;
+            if (near.energy) setEnergyLevel(e => Math.max(0, Math.min(100, e + near.energy)));
+            if (near.badge) unlockBadge(near.badge);
+            if (near.quest) quest(near.quest);
             if (isAudioEnabledRef.current) playSound('chime');
             keysPressed.current['e'] = false;
             keysPressed.current[' '] = false;
@@ -1376,24 +2038,26 @@ export default function InteractiveAvatar() {
             keysPressed.current['e'] = false;
             keysPressed.current[' '] = false;
           }
-          else if (type === 'bed') {
-            // Spawning bed: restore energy & stamina
-            playSound('chime');
-            setEnergyLevel(100);
-            setDialogueText("🛏️ [Spawning Bed]: Fully rested! Social battery & energy restored to 100%.");
-            pushToast("🛏️ Rested: 100% Energy restored!", "#ffd166");
+          else if (type === 'pool') {
+            setShowPool(true);
             keysPressed.current['e'] = false;
             keysPressed.current[' '] = false;
           }
           else if (type === 'trekking') {
-            // Open Travel Diary scrapbook modal!
-            setShowTravelDiary(true);
-            setDiaryIdx(0);
+            // Campfire story: Raghav walks out of the house to tell it. If his
+            // live status says he is away, go straight to the trek log.
+            if (liveStatusRef.current?.place === 'away') {
+              setAlbum('treks');
+            } else if (!campStoryRef.current) {
+              setCampStory({ phase: 'arriving', line: 0 });
+              setDialogueText('⛺ You sit down by the fire… the door of the house opens.');
+            }
             keysPressed.current['e'] = false;
             keysPressed.current[' '] = false;
           }
-          else if (type === 'kitchen') {
+          else if (FOOD_PLACES[type]) {
             // Open Cyber Bistro Kitchen Menu!
+            setFoodPlace(type);
             setShowKitchen(true);
             keysPressed.current['e'] = false;
             keysPressed.current[' '] = false;
@@ -1413,12 +2077,15 @@ export default function InteractiveAvatar() {
           else if (type === 'computerglowing') {
             // Open PC live showcase!
             setShowPCProjects(true);
-            selectPcProject('scraper');
+            selectPcProject('tech');
             keysPressed.current['e'] = false;
             keysPressed.current[' '] = false;
           }
           else if (type === 'profile') {
-            handleInspect('profile');
+            // The first press opens his character file, after that he talks
+            if (deliver()) callRaghav('😌 finally');
+            else if (talkRef.current.count++ % 6 === 0) handleInspect('profile');
+            else talk();
             keysPressed.current['e'] = false;
             keysPressed.current[' '] = false;
           }
@@ -1435,6 +2102,7 @@ export default function InteractiveAvatar() {
             setDialogueText(catLines[petCount % catLines.length]);
             const nextPets = petCount + 1;
             setPetCount(nextPets);
+            quest('cat');
             if (nextPets === 5) {
               unlockBadge('Cat Whisperer');
             }
@@ -1442,23 +2110,6 @@ export default function InteractiveAvatar() {
             if (nextPets % 2 === 0) {
               setCatSpot(s => (s + 1) % CAT_SPOTS.length);
             }
-            keysPressed.current['e'] = false;
-            keysPressed.current[' '] = false;
-          }
-          else if (type === 'fridge-raid') {
-            // 🥪 Fridge raid: random loot, mild guilt
-            playSound('gulp');
-            const loot = [
-              "🥪 You found half a sandwich labelled 'RAGHAV'S — DO NOT'. You ate it. (+5 energy)",
-              "🧃 One suspicious mango juice box, expiry date smudged. Delicious. (+5 energy)",
-              "🍮 A hidden caramel pudding behind the vegetables. Crime pays. (+5 energy)",
-              "🧀 A single heroic cheese cube. It did not survive. (+5 energy)",
-            ];
-            setDialogueText(loot[raidCount % loot.length]);
-            setEnergyLevel(en => Math.min(100, en + 5));
-            const nextRaid = raidCount + 1;
-            setRaidCount(nextRaid);
-            if (nextRaid === 3) unlockBadge('Midnight Snacker');
             keysPressed.current['e'] = false;
             keysPressed.current[' '] = false;
           }
@@ -1480,11 +2131,9 @@ export default function InteractiveAvatar() {
 
         if (dist > 0.1) {
           isMoving = true;
-          // Steer both axes at once so the player stays centred in the tile
-          // lane; moving one axis at a time left it off-centre and it clipped
-          // furniture corners next to the route
-          dx = Math.sign(diffX) * Math.min(baseSpeed, Math.abs(diffX));
-          dy = Math.sign(diffY) * Math.min(baseSpeed, Math.abs(diffY));
+          // Straight at the waypoint: findRoute checked that this line is free
+          dx = (diffX / dist) * Math.min(baseSpeed, dist);
+          dy = (diffY / dist) * Math.min(baseSpeed, dist);
           if (Math.abs(diffX) > Math.abs(diffY)) newDir = dx > 0 ? 'right' : 'left';
           else newDir = dy > 0 ? 'down' : 'up';
         } else {
@@ -1499,55 +2148,24 @@ export default function InteractiveAvatar() {
           setDirection(newDir);
         }
         
-        let targetC = playerCoords.current.col + dx;
-        let targetR = playerCoords.current.row + dy;
-        const radius = 0.35; 
-        
-        // X Collision
-        let collidesX = false;
-        const checkPointsX = [
-          { col: targetC + (dx > 0 ? radius : -radius), row: playerCoords.current.row - radius + 0.05 },
-          { col: targetC + (dx > 0 ? radius : -radius), row: playerCoords.current.row + radius - 0.05 }
-        ];
-        
-        for (let pt of checkPointsX) {
-          if (isTileSolid(Math.floor(pt.col), Math.floor(pt.row))) {
-            collidesX = true;
-            const text = getFurnitureDialogue(Math.floor(pt.col), Math.floor(pt.row));
-            if (text) setDialogueText(text);
-            break;
+        // One axis at a time, so the player slides along furniture
+        const pos = playerCoords.current;
+        const stuck = isBlocked(mapIdRef.current, pos.col, pos.row); // then let them walk out
+        const tryMove = (mx, my) => {
+          if (!mx && !my) return;
+          if (stuck || !isBlocked(mapIdRef.current, pos.col + mx, pos.row + my)) {
+            pos.col = Math.min(MAP_COLS - 0.5, Math.max(0.5, pos.col + mx));
+            pos.row = Math.min(MAP_ROWS - 0.5, Math.max(0.5, pos.row + my));
+            return;
           }
-        }
-
-        if (!collidesX) {
-          playerCoords.current.col = targetC;
-        } else {
-          if (isAudioEnabledRef.current && Math.abs(dx) > 0.01) playSound('thump');
-          if (clickTarget.current) clickTarget.current = null;
-        }
-
-        // Y Collision
-        let collidesY = false;
-        const checkPointsY = [
-          { col: playerCoords.current.col - radius + 0.05, row: targetR + (dy > 0 ? radius : -radius) },
-          { col: playerCoords.current.col + radius - 0.05, row: targetR + (dy > 0 ? radius : -radius) }
-        ];
-
-        for (let pt of checkPointsY) {
-          if (isTileSolid(Math.floor(pt.col), Math.floor(pt.row))) {
-            collidesY = true;
-            const text = getFurnitureDialogue(Math.floor(pt.col), Math.floor(pt.row));
-            if (text) setDialogueText(text);
-            break;
-          }
-        }
-
-        if (!collidesY) {
-          playerCoords.current.row = targetR;
-        } else {
-          if (isAudioEnabledRef.current && Math.abs(dy) > 0.01) playSound('thump');
-          if (clickTarget.current) clickTarget.current = null;
-        }
+          const text = getFurnitureDialogue(Math.floor(pos.col + Math.sign(mx) * 0.4), Math.floor(pos.row + FEET + Math.sign(my) * 0.4));
+          if (text) setDialogueText(text);
+          if (isAudioEnabledRef.current && Math.abs(mx + my) > 0.01) playSound('thump');
+          // Grazing a corner on a tapped route: slide past it, give up if really stopped
+          if (clickTarget.current && Math.abs(mx + my) > baseSpeed * 0.7) clickTarget.current = null;
+        };
+        tryMove(dx, 0);
+        tryMove(0, dy);
 
         stepAccumulator.current += baseSpeed;
         setFrame(Math.floor(stepAccumulator.current / 0.25) % 4);
@@ -1558,11 +2176,11 @@ export default function InteractiveAvatar() {
           lastStepSound.current = now;
         }
 
-        setPlayerPos({ col: playerCoords.current.col, row: playerCoords.current.row });
+        moveActor(playerElRef.current, playerCoords.current.col, playerCoords.current.row);
         checkProximity(playerCoords.current.col, playerCoords.current.row);
 
         // 🚪 Doors: walking toward the door from its standing tile goes through
-        const warp = getWarpAt(Math.floor(playerCoords.current.col), Math.floor(playerCoords.current.row));
+        const warp = getWarpAt(playerCoords.current.col, playerCoords.current.row);
         if (warp && newDir === warp.dir && !clickTarget.current) doWarp(warp);
       } else {
         setFrame(0);
@@ -1709,7 +2327,6 @@ export default function InteractiveAvatar() {
       }
       if (e.key === 'Escape' || k === 'b') {
         setShowFullscreenSoccer(false);
-        setShowTravelDiary(false);
       }
     };
     const handleUp = (e) => {
@@ -1752,21 +2369,15 @@ export default function InteractiveAvatar() {
       pRow = Math.max(12, Math.min(88, pRow + dy));
 
       // 2. Opponent Sprite (Raghav in red/black jersey) chases ball. Speed and
-      // reaction delay come from the chosen difficulty (SOCCER_DIFFICULTY)
-      const { aiSpeed, thinkFrames } = SOCCER_DIFFICULTY[soccerDifficulty];
-
+      // reaction delay come from how serious he is (../soccer.js)
       aiThinkFrames += 1;
-      // recalculate target only every thinkFrames frames to simulate reaction delay
-      if (aiThinkFrames >= thinkFrames) {
+      if (aiThinkFrames >= SOCCER_DIFFICULTY[soccerDifficulty].think) {
         aiThinkFrames = 0;
-        decidedAiDx = 0;
-        decidedAiDy = 0;
-        decidedAiMoving = false;
-
-        if (bCol > aiCol + 2.5) { decidedAiDx = aiSpeed; decidedAiDir = 'right'; decidedAiMoving = true; }
-        else if (bCol < aiCol - 2.5) { decidedAiDx = -aiSpeed; decidedAiDir = 'left'; decidedAiMoving = true; }
-        if (bRow > aiRow + 2.5) { decidedAiDy = aiSpeed; decidedAiDir = 'down'; decidedAiMoving = true; }
-        else if (bRow < aiRow - 2.5) { decidedAiDy = -aiSpeed; decidedAiDir = 'up'; decidedAiMoving = true; }
+        const move = chase(soccerDifficulty, { col: aiCol, row: aiRow }, { col: bCol, row: bRow, vc: bVelCol, vr: bVelRow });
+        decidedAiDx = move.dc;
+        decidedAiDy = move.dr;
+        decidedAiDir = move.dir;
+        decidedAiMoving = move.moving;
       }
 
       aiCol = Math.max(7, Math.min(88, aiCol + decidedAiDx));
@@ -1817,6 +2428,7 @@ export default function InteractiveAvatar() {
         if (nextBallR >= 35 && nextBallR <= 65) {
           playSound('stadium');
           setShowGoalFlash(true);
+          quest('goals');
           setSoccerPlayerScore(prev => {
             const next = prev + 1;
             if (next >= 3) {
@@ -1868,22 +2480,12 @@ export default function InteractiveAvatar() {
       const aiDist = Math.sqrt(aiDistCol*aiDistCol + aiDistRow*aiDistRow);
 
       if (aiDist < 6.0) {
-        // Raghav kicks ball towards Left Goal, but with human inaccuracy & spread!
-        const aimSpread = (Math.random() - 0.5) * 65; // Wide spread makes many kicks miss wide or hit side walls
-        const targetGoalC = 5;
-        const targetGoalR = 50 + aimSpread;
-        const kickDirC = targetGoalC - bCol;
-        const kickDirR = targetGoalR - bRow;
-        const kickDist = Math.sqrt(kickDirC*kickDirC + kickDirR*kickDirR);
-
-        // 35% chance of miskick / soft touch
-        const miskick = Math.random() < 0.35;
-        const kickPower = miskick ? 0.38 : 0.56;
-
-        bVelCol = (kickDirC / (kickDist || 1)) * kickPower;
-        bVelRow = (kickDirR / (kickDist || 1)) * kickPower;
+        // Raghav shoots at the left goal
+        const shot = kick(soccerDifficulty, { col: bCol, row: bRow }, { col: pCol, row: pRow });
+        bVelCol = shot.vc;
+        bVelRow = shot.vr;
         playSound('step');
-        setDialogueText(miskick ? "🧠 Raghav scuffs the kick!" : "🧠 Raghav takes a shot!");
+        setDialogueText(shot.scuffed ? "🧠 Raghav scuffs the kick!" : "🧠 Raghav takes a shot!");
       }
       
       setFsPlayerPos({ col: pCol, row: pRow });
@@ -1960,12 +2562,16 @@ export default function InteractiveAvatar() {
 
     // Countdown before race begins
     let countdownSec = 3;
+    let goFlash;
+    setRaceCountdown(countdownSec);
     setDialogueText(`🚦 RACE STARTING IN: ${countdownSec}...`);
     const countdownInterval = setInterval(() => {
       if (isPausedRef.current) return;
       countdownSec -= 1;
+      setRaceCountdown(countdownSec > 0 ? countdownSec : -1); // -1 = "GO!"
       if (countdownSec <= 0) {
         clearInterval(countdownInterval);
+        goFlash = setTimeout(() => setRaceCountdown(0), 700);
         setDialogueText("🟢 GO!!! GO!!! RACE STARTED!");
         lapStart = Date.now();
         
@@ -2133,6 +2739,7 @@ export default function InteractiveAvatar() {
           lapStart = Date.now();
           setLastLapTime(lapTime);
           setShowLapComplete(true);
+          quest('lap');
           
           if (bikingBestLap === 0 || lapTime < bikingBestLap) {
             setBikingBestLap(lapTime);
@@ -2192,6 +2799,8 @@ export default function InteractiveAvatar() {
       cancelAnimationFrame(animId);
       clearInterval(countdownInterval);
       clearInterval(timerInterval);
+      clearTimeout(goFlash);
+      setRaceCountdown(0);
       window.removeEventListener('keydown', handleDown);
       window.removeEventListener('keyup', handleUp);
     };
@@ -2222,7 +2831,8 @@ export default function InteractiveAvatar() {
         if (nextProgress >= 5) {
           setQteStatus('success');
           unlockBadge("Climber Elite");
-          setDialogueText("🧗 [Bouldering]: You scaled the entire V5 Bouldering Wall! Climber Elite badge unlocked!");
+          quest('climb');
+          setDialogueText("🧗 [Bouldering]: You sent the V4! That is as hard as Raghav has ever climbed. Climber Elite badge unlocked!");
         } else {
           // select next random hold key
           const keysList = QTE_KEYS;
@@ -2291,9 +2901,34 @@ export default function InteractiveAvatar() {
         
         // Consume food!
         playSound('gulp');
-        setEnergyLevel(e => Math.min(100, e + 25)); // restore 25 energy!
+        setEnergyLevel(e => Math.min(100, e + (item.energy ?? 25)));
+        if (item.quest) quest(item.quest);
+        if (item.carry) setCarrying(item.carry);
+        if (item.speed) setCaffeineTimer(item.speed);
         
-        if (item.id === 'coffee') {
+        if (foodPlace === 'fridge-raid') {
+          setRaidCount(raidCount + 1);
+          if (raidCount + 1 === 3) unlockBadge('Midnight Snacker');
+        }
+        if (item.id === 'sutta') {
+          const n = suttas + 1;
+          setSuttas(n);
+          setSmoking(Date.now());
+          if (n === 2) { setSlowed(true); setCaffeineTimer(0); }
+          if (n >= 3) setDead(true);
+          else setDialogueText(n === 1
+            ? '🚬 *cough* Smoke everywhere. The boys say it gets easier. It does not.'
+            : '🚬 Second one. Your chest is tight and your legs feel like lead. Stop here.');
+        } else if (item.id === 'beer') {
+          const n = beers + 1;
+          setBeers(n);
+          if (n >= 2) setTipsy(n);
+          setDialogueText(n === 1 ? '🍺 Cold. Perfect. One is enough, right?'
+            : n === 2 ? '🍺 Second one. Was the floor always this soft?'
+              : '🍺 You love everyone in this room. Even the cat. Especially the cat.');
+        } else if (item.id === 'leftovers') setDialogueText(LEFTOVERS[raidCount % LEFTOVERS.length]);
+        else if (item.say) { setDialogueText(item.say); if (item.badge) unlockBadge(item.badge); }
+        else if (item.id === 'coffee') {
           setCaffeineTimer(15); // 15 seconds of Caffeine speed surge!
           setDialogueText("☕ Drank Hot Coffee! Restored +25 Stamina and gained CAFFEINE SURGE speed boost!");
         } else if (item.id === 'popcorn') {
@@ -2316,29 +2951,76 @@ export default function InteractiveAvatar() {
   };
 
   const handleStartGame = () => {
-    if (!customName.trim()) return;
+    if (!customName.trim()) {
+      setNameMissing(true);
+      nameInputRef.current?.focus();
+      return;
+    }
+    // a changed look keeps its quests and save code
+    enterWorld({ ...(editingRef.current ? save : {}), name: customName.trim(), look: customColors });
+  };
+
+  const enterWorld = (character) => {
+    if (IS_TOUCH) goLandscape();
 
     playSound('chime');
 
     // Set GameState contexts. (playerStats stays at the neutral 5/5/5/5
     // default — the attribute allocator was removed from this screen.)
-    setPlayerName(customName);
-    setPlayerColors(customColors);
+    playAs(character);
+    setPlayerName(character.name);
+    setPlayerColors(character.look);
+    setCustomName(character.name);
+    wear(character.look);
 
     setGameStarted(true);
+    // Raghav walks over to say hi, then shows where the guestbook is
+    const name = character.name;
+    let visits = 1;
+    try {
+      visits = (Number(localStorage.getItem('raghav_rpg_visits')) || 0) + 1;
+      localStorage.setItem('raghav_rpg_visits', visits);
+    } catch { /* storage blocked: everyone is new */ }
+    const hour = new Date().getHours();
+    const hello = hour >= 2 && hour < 5 ? `${name}, it is ${hour} AM. Why are you awake? Why am I awake?`
+      : visits > 1 ? `${name}! You came back. Visit number ${visits}, I counted.`
+        : `Hey ${name}! Press A on anything that glows.`;
+    Object.assign(raghavBrain.current, {
+      mode: 'idle', path: [], current: null,
+      script: [
+        { goal: 'player', face: 'player', thought: visits > 1 ? '👋 you again!' : `👋 hey ${name}!`, ms: 4200,
+          say: `🧑‍💻 [Raghav]: ${hello}` },
+        { col: 13, row: 8, dir: 'right', thought: '📖 sign here!', ms: 4500,
+          say: '🧑‍💻 [Raghav]: Sign the guestbook before you go!' },
+      ],
+    });
     setTimeout(() => {
       window.focus();
-      pushToast(`🎒 Welcome in, ${customName.trim()}!`);
+      pushToast(character.progress
+        ? `🎒 Welcome back, ${name}! ${questsDone(character.progress)}/${QUESTS.length} side quests done`
+        : `🎒 Welcome in, ${name}! ${QUESTS.length} side quests are waiting`);
     }, 400);
   };
 
-  const submitGuestbookReview = () => {
-    if (!guestbookText.trim()) return;
-    addGuestbookEntry(playerName, playerClass, playerStats, playerColors, guestbookText);
+  startGameRef.current = handleStartGame;
+
+  const submitGuestbookReview = async () => {
+    if (!guestbookText.trim() || guestbookSending) return;
+    setGuestbookError("");
+    setGuestbookSending(true);
+    try {
+      await addGuestbookEntry(playerName, playerClass, playerColors, guestbookText);
+    } catch (err) {
+      setGuestbookError(err.message);
+      return;
+    } finally {
+      setGuestbookSending(false);
+    }
     playSound('stadium');
-    setDialogueText(`🪧 Guestbook Submitted! Pinned review to the Wall of Users!`);
+    quest('sign');
+    setDialogueText('🪧 Signed! Your character is saved now. The code is how you get back in.');
     setGuestbookText("");
-    setShowGuestbookSubmit(false);
+    setSigned(true);
   };
 
   const handleTriviaAnswer = (optionIdx) => {
@@ -2351,6 +3033,7 @@ export default function InteractiveAvatar() {
       
       if (nextStreak >= 3) {
         unlockBadge("Manga Lore Master");
+        quest('trivia');
       }
 
       setTimeout(() => {
@@ -2374,34 +3057,80 @@ export default function InteractiveAvatar() {
     }
   };
 
-  const handleTileClick = (col, row) => {
+  // Tap to walk (col/row are fractional: the player's position, not the feet)
+  const walkTo = (col, row) => {
     if (!gameStarted || isModalOpen) return;
-    // Tapping furniture walks to the free tile next to it closest to the player
-    let goal = { col, row };
-    if (isTileSolid(col, row)) {
-      const valid = [
-        { col: col - 1, row }, { col: col + 1, row }, { col, row: row - 1 }, { col, row: row + 1 }
-      ].filter(a => !isTileSolid(a.col, a.row));
-      if (valid.length === 0) return;
-      goal = valid.reduce((best, v) =>
-        Math.hypot(v.col - playerCoords.current.col, v.row - playerCoords.current.row) <
-        Math.hypot(best.col - playerCoords.current.col, best.row - playerCoords.current.row) ? v : best);
-    }
-    // Route around obstacles tile by tile (tile centres, since player coords
-    // are continuous and a bare {col,row} is the tile's top-left corner)
-    const start = { col: Math.floor(playerCoords.current.col), row: Math.floor(playerCoords.current.row) };
-    const route = findPath(start, goal, isTileSolid);
-    const centres = (route || [goal]).map(t => ({ col: t.col + 0.5, row: t.row + 0.5 }));
-    clickTarget.current = centres.shift() || null;
-    clickPath.current = centres;
+    // A tap on or near a glowing spot means that spot
+    const spot = MAPS[mapId].spots
+      .map(s => ({ col: s.col + 0.5, row: s.row + 0.5 }))
+      .find(s => Math.hypot(s.col - col, s.row - FEET / 2 - row) < 0.65);
+    clickPath.current = findRoute(mapId, playerCoords.current, spot || { col, row });
+    clickTarget.current = clickPath.current.shift() || null;
   };
 
-  const tiles = [];
-  for (let r = 0; r < MAP_ROWS; r++) {
-    for (let c = 0; c < MAP_COLS; c++) {
-      tiles.push({ col: c, row: r });
-    }
-  }
+  // Raghav's sprite + thought bubble: in the room, and in town for the campfire story
+  // (37px x 44px, 15% larger than the player)
+  // The lost panda of this map, until it is found
+  const panda = !progress[`panda.${mapId}`] && MAPS[mapId].spots.find(s => s.panda);
+
+  // Under a guestbook name: side quests for saved characters, the old class otherwise
+  const signedAs = (entry) => {
+    if (!entry.playerId) return entry.class;
+    const me = entry.playerId === save?.id;
+    return `📜 ${me ? questsDone(progress) : entry.quests}/${QUESTS.length} side quests${me ? ' · YOU' : ''}`;
+  };
+
+  // On the beach he sits on the rocks and lets a quote go by now and then
+  const beachRaghav = MAPS[mapId].raghav && { ...MAPS[mapId].raghav, quote: true, thought: sunsetQuote };
+
+  const renderNpc = (npc, ref) => (
+  <div className="actor" ref={ref} style={actorStyle(npc.col + 0.5, npc.row + 0.5)}>
+  <div
+    className="room-npc"
+    style={{
+      position: 'absolute',
+      transform: 'translate(-50%, -60%)',
+      display: 'flex',
+      alignItems: 'flex-end',
+      justifyContent: 'center',
+      width: '37px',
+      height: '44px'
+    }}
+  >
+    {npc.sitting && <span className="sit-shadow" />}
+    {/* Thought bubble while acting at a station */}
+    {npc.thought && (
+      <div
+        className={`pixel-header animate-bob room-thought${npc.quote ? ' quote' : ''}`}
+        style={{
+          position: 'absolute',
+          top: '-34px',
+          background: '#fff',
+          color: '#111',
+          border: '2px solid #000',
+          padding: '3px 7px',
+          fontSize: '0.62rem',
+          borderRadius: '6px',
+          whiteSpace: 'nowrap',
+          boxShadow: '0 3px 0 #000',
+          zIndex: 16
+        }}
+      >
+        {npc.thought}
+        <span style={{ position: 'absolute', bottom: '-6px', left: '10px', width: 0, height: 0, borderLeft: '4px solid transparent', borderRight: '4px solid transparent', borderTop: '6px solid #000' }} />
+      </div>
+    )}
+    <div className={npc.sitting ? 'sitting' : undefined} style={npc.sitting ? undefined : { display: 'contents' }}>
+    <Sprite
+      direction={npc.dir}
+      frame={npc.thought || npc.sitting ? 0 : previewFrame}
+      customColors={raghavColors}
+      isRaghav={true}
+    />
+    </div>
+  </div>
+  </div>
+  );
 
   const toggleAudio = (e) => {
     e.stopPropagation();
@@ -2438,6 +3167,26 @@ export default function InteractiveAvatar() {
   );
 
   // --- RENDERING COZY CHARACTER CUSTOMIZER STARTUP SCREEN ---
+  if (!gameStarted && onTitle) {
+    const create = (editing) => {
+      editingRef.current = editing;
+      setCustomName(editing ? save.name : '');
+      if (editing) wear(save.look);
+      setMenuRow(0); setMenuCol(0);
+      setOnTitle(false);
+    };
+    return (<>
+      {soundPortal}
+      <TitleScreen
+        save={save} raghav={raghavColors} frame={previewFrame}
+        onContinue={() => enterWorld(save)}
+        onNew={() => create(false)}
+        onEdit={() => create(true)}
+        onLoaded={(loaded) => playAs({ ...loaded, progress: save?.code === loaded.code ? mergeProgress(save.progress, loaded.progress) : loaded.progress })}
+      />
+    </>);
+  }
+
   if (!gameStarted) {
     // Gold ring marking the D-pad focus position (see CREATION_ROW_SIZES map)
     const ring = (r, c) => (menuRow === r && menuCol === c ? FOCUS_RING : {});
@@ -2462,10 +3211,10 @@ export default function InteractiveAvatar() {
         {soundPortal}
         <div style={{ textAlign: 'center', marginBottom: '14px' }}>
           <h2 className="pixel-header" style={{ fontSize: '1.15rem', color: 'var(--rpg-highlight)', margin: '0 0 6px 0', textShadow: '0 0 12px rgba(0,255,255,0.45)' }}>
-            🏠 DESIGN YOUR EXPLORER
+            {editingRef.current ? '🪞 CHANGE YOUR LOOK' : '🪞 WHO IS VISITING?'}
           </h2>
           <p className="pixel-text" style={{ fontSize: '1.15rem', color: '#7a7a8a', margin: 0 }}>
-            Create an avatar, then step into Raghav's pixel world.
+            Pick a look and a name. A room, a town and a beach are waiting.
           </p>
         </div>
 
@@ -2483,7 +3232,7 @@ export default function InteractiveAvatar() {
             </div>
 
             <p className="pixel-text" style={{ fontSize: '1.3rem', color: 'var(--rpg-highlight)', textAlign: 'center', margin: 0, fontWeight: 'bold' }}>
-              {customName.trim() || 'Wanderer'}
+              {customName.trim() || '???'}
             </p>
             <p className="pixel-text creator-preview-hint" style={{ fontSize: '0.95rem', color: '#888', textAlign: 'center', margin: 0 }}>
               Live preview · animates as you walk
@@ -2492,17 +3241,22 @@ export default function InteractiveAvatar() {
             {/* Explorer Name Input */}
             <div style={{ width: '100%' }}>
               <label className="pixel-header" style={{ fontSize: '0.68rem', color: 'var(--rpg-text)', display: 'block', marginBottom: '4px', textAlign: 'center' }}>
-                ✍️ EXPLORER NAME:
+                ✍️ YOUR NAME:
               </label>
               <input 
                 type="text" 
                 value={customName} 
-                onChange={(e) => setCustomName(e.target.value.slice(0, 14))}
+                ref={nameInputRef}
+                onChange={(e) => { setCustomName(e.target.value.slice(0, 14)); setNameMissing(false); }}
+                aria-label="Your name"
+                aria-invalid={nameMissing}
+                required
+                autoComplete="nickname"
                 className="pixel-text"
-                placeholder="Enter Name..."
+                placeholder="Type your name"
                 style={{
                   background: '#000',
-                  border: '2px solid var(--rpg-text)',
+                  border: `2px solid var(${nameMissing ? '--rpg-accent' : '--rpg-text'})`,
                   color: '#fff',
                   fontSize: '1.3rem',
                   padding: '5px 8px',
@@ -2513,6 +3267,9 @@ export default function InteractiveAvatar() {
                   borderRadius: '4px'
                 }}
               />
+              {nameMissing && (
+                <p role="alert" className="pixel-text" style={{ color: 'var(--rpg-accent)', fontSize: '1.1rem', textAlign: 'center', margin: '4px 0 0' }}>Enter your name first.</p>
+              )}
             </div>
 
             {/* Quick Action Start Button */}
@@ -2533,7 +3290,7 @@ export default function InteractiveAvatar() {
                 ...(menuRow === CREATION_START_ROW ? FOCUS_RING : {})
               }}
             >
-              🎮 ENTER ROOM [A]
+              🎮 ENTER [A]
             </button>
           </div>
 
@@ -2728,11 +3485,11 @@ export default function InteractiveAvatar() {
             ...(menuRow === CREATION_START_ROW ? FOCUS_RING : {})
           }}
         >
-          🎮 ENTER COZY ROOM [A]
+          🎮 ENTER THE WORLD [A]
         </button>
 
         <p className="pixel-text" style={{ fontSize: '1.05rem', color: '#666', marginTop: '12px', textAlign: 'center' }}>
-          🎮 D-pad ▲▼: pick a row · ◀ ▶: change it · A / Enter: enter the room
+          🎮 D-pad ▲▼: pick a row · ◀ ▶: change it · A / Enter: enter · B: back
         </p>
 
       </div>
@@ -2772,7 +3529,7 @@ export default function InteractiveAvatar() {
 
       {/* Grid Canvas */}
       <div 
-        className={`map-grid map-${mapId}${isNight ? ' is-night' : ''}`}
+        className={`map-grid map-${mapId}${in3D ? ' in-3d' : isNight && !isModalOpen && !MAPS[mapId].sunset ? ' is-night' : ''}${tipsy > 2 ? ' tipsy very' : tipsy ? ' tipsy' : ''}`}
         style={{
           gridTemplateColumns: `repeat(${MAP_COLS}, 1fr)`,
           gridTemplateRows: `repeat(${MAP_ROWS}, 1fr)`
@@ -2808,11 +3565,64 @@ export default function InteractiveAvatar() {
           </div>
         )}
 
+        {in3D && (
+          <World3D
+            key={`${mapId}-${gpuResets}`}
+            map={MAPS[mapId]}
+            playerRef={playerCoords}
+            direction={direction}
+            frame={frame}
+            colors={customColors}
+            isRiding={isRiding}
+            isSmoking={Boolean(smoking) && mapId !== 'room'}
+            npc={mapId === 'town' ? townRaghav : beachRaghav ? beachRaghav : mapId !== 'room' || raghavAway ? null : { dir: raghavDirection, thought: raghavThought }}
+            npcBrain={mapId === 'room' ? raghavBrain : null}
+            npcFrame={beachRaghav || (mapId === 'town' ? townRaghav?.thought : raghavThought) ? 0 : previewFrame}
+            npcColors={raghavColors}
+            cat={mapId === 'room' ? CAT_SPOTS[catSpot] : null}
+            panda={panda || null}
+            nearId={nearObject?.id}
+            promptBelow={Boolean(nearObject?.promptBelow)}
+            prompt={nearObject && `${IS_TOUCH ? '[A]' : '[E]'} ${nearObject.inspectPrompt || 'INSPECT'}`}
+            isNight={isNight && !MAPS[mapId].sunset}
+            onTap={walkTo}
+            onFail={fail3D}
+            onLost={lost3D}
+          />
+        )}
+        {MyStuff && !isModalOpen && (
+          <button type="button" className="view-toggle my-stuff-open pixel-header" onClick={() => setShowMyStuff(true)}>✏️ MY STUFF</button>
+        )}
+        {!isModalOpen && (
+          <div className="hud-corner">
+          <button
+            type="button"
+            className="view-toggle quest-chip pixel-header"
+            aria-label={`Side quests: ${questsDone(progress)} of ${QUESTS.length} done`}
+            onClick={(e) => { e.currentTarget.blur(); setSheet('quests'); }}
+          >📜 {questsDone(progress)}/{QUESTS.length}{{ chai: ' 🫖', bhutta: ' 🌽' }[carrying]}{IS_TOUCH ? '' : ' [Q]'}</button>
+          <button type="button" className="view-toggle pixel-header" onClick={(e) => { e.currentTarget.blur(); setSheet('goto'); }}>🧭 GO TO{IS_TOUCH ? '' : ' [T]'}</button>
+          <button
+            type="button"
+            className="view-toggle pixel-header"
+            aria-label={view3D ? 'Switch to 2D view' : 'Switch to 3D view'}
+            // blur: otherwise Enter/E would press this again instead of the game's A button
+            onClick={(e) => { e.currentTarget.blur(); switchView(!view3D); }}
+          >{view3D && !World3D ? '…' : view3D ? '2D' : '3D'}{IS_TOUCH ? '' : ' [V]'}</button>
+          </div>
+        )}
+
+        {!in3D && (<>
         {/* Maps outside the bedroom: tiled ground, props, spot rings */}
-        <MapLayers map={MAPS[mapId]} nearId={nearObject?.id} />
+        <MapLayers map={MAPS[mapId]} nearId={nearObject?.id} closeSpots={closeSpots} />
+        {panda && (
+          <div className="actor" style={actorStyle(panda.col + 0.5, panda.row + 0.2)} aria-hidden="true">
+            <i className="lost-panda" style={{ backgroundImage: `url(${pandaUrl()})` }} />
+          </div>
+        )}
 
         {/* Door arrows on every map */}
-        {MAPS[mapId].warps.map(w => (
+        {MAPS[mapId].warps.filter(w => !w.quiet).map(w => (
           <div
             key={`door-${w.col}-${w.row}`}
             className={`door-marker door-${w.dir}${nearObject?.id === `warp:${w.to}` ? ' active' : ''}`}
@@ -2824,28 +3634,16 @@ export default function InteractiveAvatar() {
           >{w.dir === 'up' ? '▲' : w.dir === 'down' ? '▼' : w.dir === 'left' ? '◀' : '▶'}</div>
         ))}
 
-        {tiles.map((t, idx) => {
-          const isSolidObstacle = isTileSolid(t.col, t.row);
-          const tileZIndex = isSolidObstacle ? (Math.floor(t.row * 10) + 5) : 1;
+        {showGrid && <GridOverlay mapId={mapId} />}
 
-          return (
-            <div 
-              key={idx}
-              onClick={() => handleTileClick(t.col, t.row)}
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                cursor: 'pointer',
-                position: 'relative',
-                zIndex: tileZIndex,
-                background: 'transparent',
-                boxSizing: 'border-box'
-              }}
-            >
-            </div>
-          );
-        })}
+        {/* Tap to walk: the feet go where you tap */}
+        <div
+          className="map-tap"
+          onClick={(e) => {
+            const b = e.currentTarget.getBoundingClientRect();
+            walkTo(((e.clientX - b.left) / b.width) * MAP_COLS, ((e.clientY - b.top) / b.height) * MAP_ROWS - FEET);
+          }}
+        />
 
         {mapId === 'room' && (<>
         {/* 🐈 Easter-egg cat — loafs around, relocates when it pleases */}
@@ -2866,56 +3664,13 @@ export default function InteractiveAvatar() {
           <PixelProp type="cat" />
         </div>
 
-        {/* Raghav Animated NPC — increased by 15% to 37px x 44px */}
-        <div
-          className="room-npc"
-          style={{
-            position: 'absolute',
-            left: `${((raghavPos.col + 0.5) / MAP_COLS) * 100}%`,
-            top: `${((raghavPos.row + 0.5) / MAP_ROWS) * 100}%`,
-            transform: 'translate(-50%, -60%)',
-            zIndex: Math.floor(raghavPos.row * 10) + 5,
-            // hidden while the live status says he's travelling
-            display: raghavAway ? 'none' : 'flex',
-            alignItems: 'flex-end',
-            justifyContent: 'center',
-            width: '37px',
-            height: '44px'
-          }}
-        >
-          {/* Thought bubble while acting at a station */}
-          {raghavThought && (
-            <div
-              className="pixel-header animate-bob room-thought"
-              style={{
-                position: 'absolute',
-                top: '-34px',
-                background: '#fff',
-                color: '#111',
-                border: '2px solid #000',
-                padding: '3px 7px',
-                fontSize: '0.62rem',
-                borderRadius: '6px',
-                whiteSpace: 'nowrap',
-                boxShadow: '0 3px 0 #000',
-                zIndex: 16
-              }}
-            >
-              {raghavThought}
-              <span style={{ position: 'absolute', bottom: '-6px', left: '10px', width: 0, height: 0, borderLeft: '4px solid transparent', borderRight: '4px solid transparent', borderTop: '6px solid #000' }} />
-            </div>
-          )}
-          <Sprite
-            direction={raghavDirection}
-            frame={raghavThought ? 0 : previewFrame}
-            customColors={raghavColors}
-            isRaghav={true}
-          />
-        </div>
-
-
+        {!raghavAway && renderNpc({ ...raghavBrain.current.pos, dir: raghavDirection, thought: raghavThought }, raghavElRef)}
 
         </>)}
+        </>)}
+
+        {!in3D && mapId === 'town' && townRaghav && renderNpc(townRaghav)}
+        {!in3D && beachRaghav && renderNpc(beachRaghav)}
 
         {/* 📍 Live status pill (set from Telegram) */}
         {(liveStatus || liveSong) && (
@@ -2939,14 +3694,12 @@ export default function InteractiveAvatar() {
         <div className={`map-fade${isWarping ? ' on' : ''}`} aria-hidden="true" />
 
         {/* Custom Player Avatar Sprite — increased by 15% to 52px x 52px */}
+        {!in3D && <div className="actor" ref={playerElRef} style={actorStyle(playerCoords.current.col, playerCoords.current.row)}>
         <div
           className="room-player"
           style={{
             position: 'absolute',
-            left: `${(playerPos.col / MAP_COLS) * 100}%`,
-            top: `${(playerPos.row / MAP_ROWS) * 100}%`,
             transform: 'translate(-50%, -60%)',
-            zIndex: Math.floor(playerPos.row * 10) + 5,
             pointerEvents: 'none',
             display: 'flex',
             alignItems: 'center',
@@ -2958,13 +3711,13 @@ export default function InteractiveAvatar() {
         >
           {nearObject && (
             <div
-              className="pixel-header animate-bob room-prompt"
+              className={`pixel-header animate-bob room-prompt${nearObject.promptBelow ? ' below' : ''}`}
               style={{
                 position: 'absolute',
-                top: '-45px',
+                top: nearObject.promptBelow ? '48px' : '-45px',
                 // Centered over the player, but near a side wall grow inward
                 // instead — the room clips anything past its edge
-                ...(playerPos.col < 4 ? { left: 0 } : playerPos.col > MAP_COLS - 4 ? { right: 0 } : {}),
+                ...(playerCoords.current.col < 4 ? { left: 0 } : playerCoords.current.col > MAP_COLS - 4 ? { right: 0 } : {}),
                 background: 'var(--rpg-accent)',
                 color: '#fff',
                 border: '2px solid #000',
@@ -3001,6 +3754,8 @@ export default function InteractiveAvatar() {
             </div>
           )}
 
+          {Boolean(smoking) && mapId !== 'room' && <div className="smoke" aria-hidden="true"><i /><i /><i /><i /><i /></div>}
+
           {/* Render small bike beneath player if isRiding is true! */}
           {isRiding && (
             <div style={{ width: '40px', height: '40px', position: 'absolute', bottom: '-8px', zIndex: 9 }}>
@@ -3009,21 +3764,18 @@ export default function InteractiveAvatar() {
           )}
           
           <Sprite direction={direction} frame={frame} customColors={customColors} isRaghav={false} />
-        </div>
+        </div></div>}
 
       </div>
 
       {/* Parchment-scroll RPG dialogue box matching reference design */}
       {/* Box size, padding and font sizes live in index.css (.dialogue-*) so
           phones can shrink the scroll's wide decorative margins */}
-      <div className="dialogue-parchment">
+      <div className={`dialogue-parchment${dialogueText || nearObject ? '' : ' idle'}`}>
+        <div className="dialogue-head">
         <span className="pixel-header dialogue-title">
-          {nearObject ? `${nearObject.symbol} ${nearObject.title.toUpperCase()} -` : mapId === 'room' ? `⛺ COZY SPACE -` : `${MAPS[mapId].icon} ${MAPS[mapId].name} -`}
+          {nearObject ? `${nearObject.symbol} ${nearObject.title.toUpperCase()}` : `${MAPS[mapId].icon} ${MAPS[mapId].name}`}
         </span>
-        <p className="pixel-text typing-cursor dialogue-text">
-          {displayedText}
-        </p>
-
         {nearObject && (
           <button
             onClick={() => {
@@ -3034,20 +3786,32 @@ export default function InteractiveAvatar() {
               background: '#b83226',
               color: '#fdf3dd',
               border: '2px solid #3a150c',
-              padding: '5px 12px',
-              fontSize: '0.75rem',
+              padding: '3px 10px',
+              fontSize: '0.62rem',
               cursor: 'pointer',
               boxShadow: '2px 2px 0 #3a150c',
-              borderRadius: '3px',
-              zIndex: 1
+              borderRadius: '3px'
             }}
           >
             ACTION [A]
           </button>
         )}
+        </div>
+        <p className={`pixel-text dialogue-text${dialogueText ? ' typing-cursor' : ''}`}>
+          {displayedText}
+        </p>
       </div>
 
       {/* --- POPUP MODAL OVERLAYS --- */}
+
+      {showPool && (
+        <Pool
+          playerName={playerName}
+          playNote={playNote}
+          onWin={(level) => { unlockBadge('Pool Shark'); quest('pool'); if (level === 'real') winTrophy('pool'); else pushToast('🎱 You beat Raghav at pool!'); }}
+          onClose={() => setShowPool(false)}
+        />
+      )}
 
       {/* A. 🕹️ Manga Trivia Cabinet Arcade Multiple-Choice Game */}
       {showTrivia && (
@@ -3256,6 +4020,8 @@ export default function InteractiveAvatar() {
             <div style={{ display: 'flex', gap: '10px' }}>
               <button 
                 onClick={() => {
+                  setGuestbookError("");
+                  setSigned(false);
                   setShowGuestbookSubmit(true);
                 }}
                 className="pixel-header"
@@ -3274,10 +4040,17 @@ export default function InteractiveAvatar() {
           </div>
 
           {/* Grid of Polaroid Cards */}
-          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '20px', justifyContent: 'center', flex: 1, overflowY: 'auto', paddingBottom: '30px' }}>
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '20px', justifyContent: 'center', alignItems: 'flex-start', alignContent: 'flex-start', flex: 1, overflowY: 'auto', paddingBottom: '30px' }}>
+            {guestbookEntries.length === 0 && (
+              <p className="pixel-text" role="status" style={{ fontSize: '1.4rem', color: '#fff', alignSelf: 'center', textAlign: 'center' }}>
+                {guestbookStatus === 'loading' ? 'Loading the wall…'
+                  : guestbookStatus === 'error' ? "Couldn't load the guestbook. Close it and try again."
+                  : 'No notes yet. Be the first to sign!'}
+              </p>
+            )}
             {guestbookEntries.map((visitor, idx) => (
               <div
-                key={idx}
+                key={visitor.id}
                 onClick={() => setSelectedGalleryProfile(visitor)}
                 className="rpg-box"
                 style={{
@@ -3308,7 +4081,7 @@ export default function InteractiveAvatar() {
                 {/* Written text style */}
                 <div style={{ textAlign: 'center', fontFamily: 'monospace', fontSize: '0.9rem', lineHeight: '1.2' }}>
                   <div style={{ fontWeight: 'bold', color: '#000', textTransform: 'uppercase', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{visitor.name}</div>
-                  <div style={{ color: '#666', fontSize: '0.65rem', marginBottom: '4px' }}>{visitor.class}</div>
+                  <div style={{ color: '#666', fontSize: '0.65rem', marginBottom: '4px' }}>{signedAs(visitor)}</div>
                   <div style={{
                     fontStyle: 'italic',
                     color: '#333',
@@ -3381,8 +4154,8 @@ export default function InteractiveAvatar() {
               {/* Header profile data */}
               <div style={{ flex: 1 }}>
                 <h3 className="pixel-header" style={{ fontSize: '0.95rem', color: '#fff', margin: '0 0 5px 0' }}>{selectedGalleryProfile.name}</h3>
-                <span className="pixel-header" style={{ fontSize: '0.65rem', color: 'var(--rpg-text)' }}>{selectedGalleryProfile.class}</span>
-                <div style={{ fontSize: '1.1rem', color: '#888', marginTop: '10px' }}>Pinned: {selectedGalleryProfile.date || "Ancient Era"}</div>
+                <span className="pixel-header" style={{ fontSize: '0.65rem', color: 'var(--rpg-text)' }}>{signedAs(selectedGalleryProfile)}</span>
+                <div style={{ fontSize: '1.1rem', color: '#888', marginTop: '10px' }}>Pinned: {new Date(selectedGalleryProfile.createdAt).toLocaleDateString()}</div>
               </div>
             </div>
 
@@ -3411,11 +4184,19 @@ export default function InteractiveAvatar() {
         }}>
           <div className="rpg-box" style={{ width: '100%', maxWidth: '500px', display: 'flex', flexDirection: 'column', gap: '15px', borderColor: 'var(--rpg-highlight)', boxShadow: '0 0 30px rgba(0,255,255,0.4)' }}>
             <h3 className="pixel-header" style={{ fontSize: '1rem', color: 'var(--rpg-highlight)', borderBottom: '3px solid var(--rpg-highlight)', paddingBottom: '8px', margin: 0 }}>
-              🪧 SIGN THE WALL OF USERS
+              {signed ? '🎉 YOU ARE ON THE WALL' : '🪧 SIGN THE GUESTBOOK'}
             </h3>
 
+            {signed ? (<>
+              <p className="pixel-text" style={{ fontSize: '1.3rem', color: '#fff', margin: 0 }}>
+                {playerName} is saved, quests and all. This device remembers you. For any other one, keep this code:
+              </p>
+              <SaveCode />
+              <button type="button" onClick={() => setShowGuestbookSubmit(false)} className="sheet-btn pixel-header" style={{ alignSelf: 'flex-end' }}>DONE [B]</button>
+            </>) : (<>
+
             <p className="pixel-text" style={{ fontSize: '1.4rem', color: '#fff', margin: 0 }}>
-              Welcome, {playerName} ({playerClass}). Submit your review to spawn your custom sprite permanently on our multiplayer bulletin overworld!
+              Leave a note, {playerName}. Every visitor sees it, with your character and your side quests. {save?.code ? 'It is signed as your saved character.' : 'Signing also saves your character, so you can come back as you.'}
             </p>
 
             <textarea
@@ -3437,6 +4218,10 @@ export default function InteractiveAvatar() {
               }}
             />
 
+            {guestbookError && (
+              <p className="pixel-text" role="alert" style={{ fontSize: '1.2rem', color: 'var(--rpg-accent)', margin: 0 }}>{guestbookError}</p>
+            )}
+
             <div style={{ display: 'flex', gap: '10px', justifyContent: 'flex-end' }}>
               <button 
                 onClick={() => setShowGuestbookSubmit(false)}
@@ -3447,80 +4232,14 @@ export default function InteractiveAvatar() {
               </button>
               <button 
                 onClick={submitGuestbookReview}
+                disabled={guestbookSending}
                 className="pixel-header"
                 style={{ background: 'var(--rpg-text)', color: '#000', border: '2px solid #000', padding: '8px 15px', cursor: 'pointer', fontSize: '0.75rem' }}
               >
-                SUBMIT PIN [A]
+                {guestbookSending ? 'PINNING…' : 'SIGN IT'}
               </button>
             </div>
-          </div>
-        </div>
-      )}
-
-      {/* G. Premium Travel Scrapbook Diary Modal Overlay */}
-      {showTravelDiary && (
-        <div style={{
-          position: 'absolute',
-          top: 0, left: 0, right: 0, bottom: 0,
-          background: 'rgba(0,0,0,0.92)',
-          zIndex: 155,
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'center',
-          padding: '20px'
-        }}>
-          <div className="rpg-box" style={{ width: '100%', maxWidth: '520px', display: 'flex', flexDirection: 'column', gap: '15px', borderColor: 'var(--rpg-highlight)', boxShadow: '0 0 25px rgba(0, 255, 255, 0.4)' }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', borderBottom: '3px solid var(--rpg-highlight)', paddingBottom: '8px' }}>
-              <span className="pixel-header" style={{ fontSize: '0.85rem', color: 'var(--rpg-highlight)' }}>📔 RAGHAV'S TRAVEL DIARY</span>
-              <button 
-                onClick={() => setShowTravelDiary(false)}
-                className="pixel-header"
-                style={{ background: 'var(--rpg-accent)', color: '#fff', border: '2px solid #000', padding: '3px 8px', fontSize: '0.65rem', cursor: 'pointer' }}
-              >
-                CLOSE [ESC]
-              </button>
-            </div>
-
-            {/* Scrapbook page content */}
-            <div style={{ background: '#fff9c4', color: '#333', padding: '15px', borderRadius: '4px', border: '2px solid #e0c270', display: 'flex', flexDirection: 'column', gap: '10px', boxShadow: 'inset 0 0 10px rgba(0,0,0,0.1)' }}>
-              {/* Photo Polaroid Frame */}
-              <div style={{ background: '#fff', padding: '8px 8px 16px 8px', border: '1px solid #ccc', display: 'flex', flexDirection: 'column', alignItems: 'center', boxShadow: '0 4px 8px rgba(0,0,0,0.2)' }}>
-                <img 
-                  src={travelSlides[diaryIdx].src} 
-                  alt={travelSlides[diaryIdx].title} 
-                  style={{ width: '100%', height: '220px', objectFit: 'cover', border: '1px solid #eee' }} 
-                />
-                <span style={{ fontSize: '0.9rem', fontFamily: 'monospace', fontWeight: 'bold', marginTop: '10px', color: '#111', textTransform: 'uppercase', textAlign: 'center' }}>
-                  {travelSlides[diaryIdx].title}
-                </span>
-              </div>
-
-              {/* Travel diary description */}
-              <p style={{ margin: '5px 0 0 0', fontFamily: 'monospace', fontSize: '1rem', lineHeight: '1.4', color: '#222', textAlign: 'center', fontStyle: 'italic', borderTop: '1px dashed #c0b080', paddingTop: '8px' }}>
-                "{travelSlides[diaryIdx].desc}"
-              </p>
-            </div>
-
-            {/* Navigation buttons */}
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: '5px' }}>
-              <button 
-                onClick={() => setDiaryIdx(prev => (prev - 1 + travelSlides.length) % travelSlides.length)}
-                className="pixel-header"
-                style={{ background: '#000', color: 'var(--rpg-highlight)', border: '2px solid var(--rpg-highlight)', padding: '5px 12px', cursor: 'pointer', fontSize: '0.75rem' }}
-              >
-                ◀ PREV
-              </button>
-              <span className="pixel-header" style={{ fontSize: '0.75rem', color: '#888' }}>
-                PAGE {diaryIdx + 1} / {travelSlides.length}
-              </span>
-              <button 
-                onClick={() => setDiaryIdx(prev => (prev + 1) % travelSlides.length)}
-                className="pixel-header"
-                style={{ background: '#000', color: 'var(--rpg-highlight)', border: '2px solid var(--rpg-highlight)', padding: '5px 12px', cursor: 'pointer', fontSize: '0.75rem' }}
-              >
-                NEXT ▶
-              </button>
-            </div>
+            </>)}
           </div>
         </div>
       )}
@@ -3539,7 +4258,7 @@ export default function InteractiveAvatar() {
         }}>
           <div className="rpg-box" style={{ width: '100%', maxWidth: '400px', display: 'flex', flexDirection: 'column', gap: '15px', borderColor: 'var(--rpg-highlight)' }}>
             <h3 className="pixel-header" style={{ fontSize: '1rem', color: 'var(--rpg-highlight)', borderBottom: '3px solid var(--rpg-highlight)', paddingBottom: '8px', margin: 0, textTransform: 'uppercase' }}>
-              🕹️ {activeGameStation === 'football' ? 'Soccer Stadium' : activeGameStation === 'bike' ? 'Bicycle Speedway' : 'Manga Arcade'}
+              🕹️ {activeGameStation === 'football' ? 'Soccer Stadium' : activeGameStation === 'bike' ? 'Red Motorcycle' : 'Manga Arcade'}
             </h3>
             <p className="pixel-text" style={{ fontSize: '1.4rem', color: '#fff', margin: 0, lineHeight: '1.4' }}>
               Choose your interaction:
@@ -3550,14 +4269,16 @@ export default function InteractiveAvatar() {
                 className="pixel-text"
                 style={{ background: '#000', color: 'var(--rpg-text)', border: '2px solid var(--rpg-text)', padding: '10px', fontSize: '1.3rem', cursor: 'pointer', textAlign: 'left', ...(menuRow === 0 ? FOCUS_RING : {}) }}
               >
-                [1] Inspect Landmark Spec (Read Lore)
+                {activeGameStation === 'bike'
+                  ? (isRiding ? '[1] Get off the bike' : '[1] Ride around (B to hop off)')
+                  : '[1] Inspect Landmark Spec (Read Lore)'}
               </button>
               <button
                 onClick={() => stationChoose(1)}
                 className="pixel-text"
                 style={{ background: 'var(--rpg-highlight)', color: '#000', border: '2px solid #000', padding: '10px', fontSize: '1.3rem', cursor: 'pointer', fontWeight: 'bold', textAlign: 'left', ...(menuRow === 1 ? FOCUS_RING : {}) }}
               >
-                [2] Play Minigame (Launch Fullscreen)
+                {activeGameStation === 'bike' ? '[2] Race the AI (5 laps)' : '[2] Play Minigame (Launch Fullscreen)'}
               </button>
             </div>
             <button
@@ -3589,6 +4310,8 @@ export default function InteractiveAvatar() {
         }}>
           <div className="crt-scanline" style={{ pointerEvents: 'none' }} />
           
+          {showGoalFlash && <div className="pixel-header race-countdown">GOAL!</div>}
+
           {/* Mini Loading Screen Overlay */}
           {soccerLoading && (
             <div style={{
@@ -3621,7 +4344,7 @@ export default function InteractiveAvatar() {
             </div>
           )}
 
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', background: '#000', padding: '10px 15px', borderBottom: '3px solid var(--rpg-highlight)' }}>
+          <div className="arena-bar" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', background: '#000', padding: '10px 15px', borderBottom: '3px solid var(--rpg-highlight)' }}>
             <span className="pixel-header" style={{ fontSize: '0.75rem', color: 'var(--rpg-highlight)' }}>⚽ 1V1 SOCCER DUEL</span>
             <span className="pixel-header" style={{ fontSize: '0.75rem', color: '#fff' }}>MATCH TIMER: {fsSoccerTimer}s · {SOCCER_DIFFICULTY[soccerDifficulty].label}</span>
             <span className="pixel-header" style={{ fontSize: '0.75rem', color: 'var(--rpg-accent)' }}>YOU: {soccerPlayerScore} - RAGHAV: {soccerAIScore}</span>
@@ -3637,14 +4360,14 @@ export default function InteractiveAvatar() {
           <div style={{
             flex: 1,
             position: 'relative',
-            // Textured turf (the pre-redesign grassturf art, now a 113KB WebP)
-            // with the mowing stripes as a light overlay on top
-            background: 'repeating-linear-gradient(90deg, rgba(0,0,0,0.12) 0px, rgba(0,0,0,0.12) 36px, rgba(255,255,255,0.04) 36px, rgba(255,255,255,0.04) 72px), #1b4b22 url(/grassturf.webp) center/cover',
+            // Mown stripes lined up with the pitch markings (10 across, halfway line on
+            // an edge), with a few pixel grass tufts; calm enough to follow the ball
+            background: `${PITCH_TUFTS} 0 0 / 96px 96px, repeating-linear-gradient(90deg, #3f9b46 5% 14%, #378d40 14% 23%)`,
             imageRendering: 'pixelated',
             overflow: 'hidden'
           }}>
             {/* Field outline */}
-            <div style={{ position: 'absolute', top: '10%', bottom: '10%', left: '5%', right: '5%', border: '3px solid rgba(255,255,255,0.85)', boxShadow: '0 0 4px rgba(0,0,0,0.5)' }} />
+            <div style={{ position: 'absolute', top: '10%', bottom: '10%', left: '5%', right: '5%', border: '3px solid rgba(255,255,255,0.85)', boxShadow: '0 0 0 400px rgba(8,40,24,0.38)' }} />
             {/* Halfway line */}
             <div style={{ position: 'absolute', top: '10%', bottom: '10%', left: '50%', borderLeft: '3px solid rgba(255,255,255,0.85)' }} />
             {/* Centre circle */}
@@ -3818,7 +4541,7 @@ export default function InteractiveAvatar() {
           
           {/* VEHICLE SELECTION GARAGE PANEL */}
           {!bikeSelected && (
-            <div style={{
+            <div className="garage" style={{
               position: 'absolute', top: 0, left: 0, right: 0, bottom: 0,
               background: '#09090e', zIndex: 180,
               display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center',
@@ -3901,8 +4624,9 @@ export default function InteractiveAvatar() {
             </div>
           )}
 
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', background: '#000', padding: '10px 15px', borderBottom: '3px solid var(--rpg-highlight)' }}>
+          <div className="arena-bar" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', background: '#000', padding: '10px 15px', borderBottom: '3px solid var(--rpg-highlight)' }}>
             <span className="pixel-header" style={{ fontSize: '0.75rem', color: 'var(--rpg-highlight)' }}>🏍️ 1V1 MOTORBIKE CHAMPIONSHIP</span>
+            <span className="pixel-header" style={{ fontSize: '0.75rem', color: '#fff' }}>LAP TIMER: {lapTimer}s</span>
             <span className="pixel-header" style={{ fontSize: '0.75rem', color: 'var(--rpg-text)' }}>YOU LAP: {playerLaps}/5 - AI LAP: {aiLaps}/5</span>
             <button 
               onClick={() => setShowFullscreenBiking(false)}
@@ -3914,6 +4638,14 @@ export default function InteractiveAvatar() {
           </div>
 
           <div style={{ flex: 1, position: 'relative', background: '#1b2612', overflow: 'hidden' }}>
+            {showLapComplete && (
+              <div className="pixel-header race-lap-toast">LAP DONE · {lastLapTime}s</div>
+            )}
+            {bikeSelected && raceCountdown !== 0 && (
+              <div className="pixel-header race-countdown" aria-live="assertive">
+                {raceCountdown > 0 ? raceCountdown : 'GO!'}
+              </div>
+            )}
             {/* Dirt Outside Flashing Slowdown Warning */}
             {(fsPlayerPos.col < 10 || fsPlayerPos.col > 90 || fsPlayerPos.row < 15 || fsPlayerPos.row > 85) && (
               <div style={{
@@ -4078,7 +4810,7 @@ export default function InteractiveAvatar() {
             {/* Header */}
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderBottom: '3px solid var(--rpg-highlight)', paddingBottom: '8px' }}>
               <h2 className="pixel-header" style={{ fontSize: '1.1rem', color: 'var(--rpg-highlight)', margin: 0 }}>
-                🍳 CYBER BISTRO KITCHEN
+                {food.title}
               </h2>
               <button 
                 onClick={() => {
@@ -4100,19 +4832,19 @@ export default function InteractiveAvatar() {
                   ⚡ Preparing {cookingItem.title}...
                 </h3>
                 <div style={{ width: '80px', height: '80px', marginBottom: '20px' }}>
-                  <PixelProp type={cookingItem.type} />
+                  {cookingItem.emoji ? <span style={{ fontSize: '60px', lineHeight: '80px' }}>{cookingItem.emoji}</span> : <PixelProp type={cookingItem.type} />}
                 </div>
                 {/* Cooking progress bar */}
                 <div style={{ width: '80%', height: '16px', border: '2px solid var(--rpg-text)', background: '#000', padding: '2px', boxSizing: 'border-box', marginBottom: '20px' }}>
                   <div style={{ width: `${cookingProgress}%`, height: '100%', background: 'var(--rpg-text)', transition: 'width 0.08s' }} />
                 </div>
-                <span className="pixel-header" style={{ fontSize: '0.65rem', color: 'var(--rpg-highlight)' }}>SIZZLING IN ACTION...</span>
+                <span className="pixel-header" style={{ fontSize: '0.65rem', color: 'var(--rpg-highlight)' }}>{food.wait}</span>
               </div>
             ) : (
               /* Kitchen Menu List */
               <>
                 <p className="pixel-text" style={{ fontSize: '1.2rem', color: '#aaa', margin: '0 0 10px 0', textAlign: 'center' }}>
-                  Select a classic retro street treat to cook and consume instantly! Restores energy and unlocks boosts.
+                  {food.intro}
                 </p>
                 
                 <div style={{
@@ -4123,7 +4855,7 @@ export default function InteractiveAvatar() {
                   overflowY: 'auto',
                   paddingRight: '4px'
                 }}>
-                  {KITCHEN_MENU.map((item, idx) => (
+                  {food.menu.map((item, idx) => (
                     <div
                       key={idx}
                       className="rpg-box"
@@ -4138,7 +4870,7 @@ export default function InteractiveAvatar() {
                       }}
                     >
                       <div style={{ width: '48px', height: '48px', flexShrink: 0 }}>
-                        <PixelProp type={item.type} />
+                        {item.emoji ? <span style={{ fontSize: '36px', lineHeight: '48px' }}>{item.emoji}</span> : <PixelProp type={item.type} />}
                       </div>
                       <div style={{ flex: 1, minWidth: 0 }}>
                         <h4 className="pixel-header" style={{ fontSize: '0.75rem', color: '#fff', margin: '0 0 3px 0' }}>{item.title}</h4>
@@ -4159,7 +4891,7 @@ export default function InteractiveAvatar() {
                           flexShrink: 0
                         }}
                       >
-                        PREPARE
+                        {food.verb}
                       </button>
                     </div>
                   ))}
@@ -4262,7 +4994,7 @@ export default function InteractiveAvatar() {
                   {/* Action instructions and prompts (Right side) */}
                   <div style={{ flex: 1, display: 'flex', flexDirection: 'column', justifyContent: 'center', gap: '10px' }}>
                     <p className="pixel-text" style={{ fontSize: '1.15rem', color: '#ccc', margin: 0, lineHeight: 1.35 }}>
-                      Conquer the V5 overhang! Press the matching key hold highlighted below when prompted. Hit 5 in a row!
+                      Conquer the V4 overhang, Raghav's best grade! Press the matching key hold highlighted below when prompted. Hit 5 in a row!
                     </p>
 
                     {qteStatus === 'playing' && (
@@ -4319,21 +5051,22 @@ export default function InteractiveAvatar() {
                   </div>
                   <div>
                     <h3 className="pixel-header" style={{ fontSize: '0.8rem', color: '#ffd700', margin: '0 0 2px 0' }}>RAGHAV CLIMBER</h3>
-                    <span className="pixel-header" style={{ fontSize: '0.5rem', color: '#90caf9' }}>Class: Granite Slab Hyperfixator</span>
+                    <span className="pixel-header" style={{ fontSize: '0.5rem', color: '#90caf9' }}>Class: V4 Climber</span>
                   </div>
                 </div>
 
                 <div style={{ display: 'flex', flexDirection: 'column', gap: '6px', fontSize: '0.72rem', borderTop: '1px solid rgba(255,255,255,0.15)', paddingTop: '8px' }}>
-                  <div style={{ display: 'flex', justifyContent: 'space-between' }}><span>🏅 Climbing Level:</span> <span style={{ color: '#ffd700', fontWeight: 'bold' }}>V5 (Sandstone redpoint)</span></div>
-                  <div style={{ display: 'flex', justifyContent: 'space-between' }}><span>💪 Pull-up Rep Max:</span> <span style={{ color: '#ffd700' }}>22 Repetitions</span></div>
-                  <div style={{ display: 'flex', justifyContent: 'space-between' }}><span>✊ Crimp Dead-Hang:</span> <span style={{ color: '#ffd700' }}>8 / 10 (15mm micro-edges)</span></div>
-                  <div style={{ display: 'flex', justifyContent: 'space-between' }}><span>🔋 Core Stability:</span> <span style={{ color: '#90caf9' }}>Gold Tier (Plank Max: 4m)</span></div>
+                  <div style={{ display: 'flex', justifyContent: 'space-between' }}><span>🏅 Climbing Level:</span> <span style={{ color: '#ffd700', fontWeight: 'bold' }}>V4 (sent two or three)</span></div>
+                  <div style={{ display: 'flex', justifyContent: 'space-between' }}><span>📍 Home Wall:</span> <span style={{ color: '#ffd700' }}>TIBC, Mumbai</span></div>
+                  <div style={{ display: 'flex', justifyContent: 'space-between' }}><span>💪 Pull-up Rep Max:</span> <span style={{ color: '#ffd700' }}>Next question</span></div>
+                  <div style={{ display: 'flex', justifyContent: 'space-between' }}><span>✊ Hanging on a Bar:</span> <span style={{ color: '#ffd700' }}>10 / 10 (the whole workout)</span></div>
+                  <div style={{ display: 'flex', justifyContent: 'space-between' }}><span>🔋 Core Stability:</span> <span style={{ color: '#90caf9' }}>Powered by corn</span></div>
                 </div>
 
                 <div style={{ marginTop: '10px', borderTop: '1px dashed rgba(255,255,255,0.15)', paddingTop: '8px', fontSize: '0.65rem', color: '#cfd8dc', lineHeight: 1.35 }}>
                   <strong style={{ color: '#ffd700' }}>Current Training Regimen:</strong><br/>
-                  • Dead-hang crimps (7s hold, 3s rest) on 15mm edges.<br/>
-                  • Weekly volume board sessions focusing on high-tension body positioning.
+                  • Hang on the bar. Call it calisthenics.<br/>
+                  • Get lost on a trek every now and then, for cardio.
                 </div>
               </div>
             )}
@@ -4409,7 +5142,7 @@ export default function InteractiveAvatar() {
 
             {/* Match difficulty (◀ ▶ on the D-pad, or tap) */}
             <div style={{ display: 'flex', alignItems: 'center', gap: '6px', marginTop: '10px' }}>
-              <span className="pixel-header" style={{ fontSize: '0.6rem', color: '#9de2c8', marginRight: '4px' }}>◀ DIFFICULTY ▶</span>
+              <span className="pixel-header" style={{ fontSize: '0.6rem', color: '#9de2c8', marginRight: '4px' }}>◀ HOW SERIOUS? ▶</span>
               {SOCCER_LEVELS.map(level => (
                 <button
                   key={level}
@@ -4446,111 +5179,39 @@ export default function InteractiveAvatar() {
 
       {/* 4B. 📚 Manga & Anime Lounge Overview Modal (Matches Football Chalkboard Layout) */}
       {showMangaLounge && (
-        <div style={{
-          position: 'absolute',
-          top: 0, left: 0, right: 0, bottom: 0,
-          background: 'rgba(5, 5, 12, 0.95)',
-          zIndex: 220,
-          display: 'flex',
-          flexDirection: 'column',
-          alignItems: 'center',
-          justifyContent: 'center',
-          padding: '20px'
-        }}>
-          <div className="crt-scanline" style={{ pointerEvents: 'none' }} />
-          <div className="rpg-box" style={{
-            width: '95%',
-            maxWidth: '560px',
-            maxHeight: '85%',
-            overflowY: 'auto',
-            background: '#0d0914',
-            borderColor: '#9c27b0',
-            boxShadow: '0 0 25px rgba(156, 39, 176, 0.35)',
-            padding: '14px 16px'
-          }}>
-            
-            <div style={{ display: 'flex', justifyContent: 'space-between', borderBottom: '2px solid #9c27b0', paddingBottom: '6px', marginBottom: '10px' }}>
-              <span className="pixel-header" style={{ fontSize: '0.75rem', color: '#ba68c8' }}>📚 RAGHAV'S MANGA & ANIME LOUNGE</span>
-              <button 
-                onClick={() => setShowMangaLounge(false)}
-                className="pixel-header"
-                style={{ background: 'var(--rpg-accent)', color: '#fff', border: '2px solid #000', padding: '2px 8px', fontSize: '0.62rem', cursor: 'pointer' }}
-              >
-                CLOSE [B]
-              </button>
-            </div>
+        <AnimeShelf
+          onClose={() => setShowMangaLounge(false)}
+          onTrivia={() => {
+            playSound('chime');
+            setShowMangaLounge(false);
+            setShowTrivia(true);
+            setCurrentQuestionIdx(0);
+            setCorrectStreak(0);
+            setTriviaResult(null);
+          }}
+        />
+      )}
 
-            {/* Aesthetic Lounge Card styling */}
-            <div style={{ background: '#181124', border: '3px solid #6a1b9a', padding: '10px 12px', color: '#eceff1', borderRadius: '4px', boxShadow: 'inset 0 0 16px rgba(0,0,0,0.8)' }}>
+      {album && (
+        <Album
+          title={ALBUMS[album].title}
+          entries={albumEntries(ALBUMS[album], content)}
+          shuffle={ALBUMS[album].shuffle}
+          empty={ALBUMS[album].empty}
+          onClose={() => setAlbum(null)}
+        />
+      )}
 
-              <div style={{ borderBottom: '1px dashed rgba(255,255,255,0.2)', paddingBottom: '6px', marginBottom: '8px', textAlign: 'center' }}>
-                <h3 className="pixel-header" style={{ fontSize: '0.75rem', color: '#e1bee7', margin: 0 }}>
-                  RAGHAV'S ANIME & MANGA SANCTUARY
-                </h3>
-                <span style={{ fontSize: '0.55rem', fontFamily: 'monospace', color: '#ce93d8' }}>Curated archive of peak storytelling, worldbuilding, and retro shonen lore</span>
-              </div>
+      {sheet === 'travel' && <TravelMap onClose={() => setSheet(null)} onWorld={() => quest('world')} />}
+      {sheet === 'now' && <NowNote note={note} song={liveSong} onClose={() => setSheet(null)} />}
+      {sheet === 'quests' && <QuestLog onClose={() => setSheet(null)} />}
+      {sheet === 'goto' && <GoTo here={mapId} onClose={() => setSheet(null)} onGo={(warp) => { setSheet(null); doWarp(warp); }} />}
+      {sheet === 'trophies' && <Trophies onClose={() => setSheet(null)} />}
 
-              {/* Watchlist & Favorites Grid */}
-              <div style={{ display: 'flex', gap: '12px', alignItems: 'flex-start' }}>
-                {/* Prop icon / illustration on the left */}
-                <div style={{ flex: '0 0 110px', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: '6px' }}>
-                  <div style={{ width: '80px', height: '90px' }}>
-                    <PixelProp type="arcade" />
-                  </div>
-                  <span style={{ fontSize: '0.52rem', fontFamily: 'monospace', color: '#ab47bc', textAlign: 'center' }}>Retro Weeb Terminal</span>
-                </div>
+      {dead && <GameOver onRespawn={respawn} />}
 
-                {/* Categories */}
-                <div style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: '6px', fontSize: '0.68rem', lineHeight: '1.35', fontFamily: 'monospace' }}>
-                  <div>
-                    <span style={{ color: '#ffd54f', fontWeight: 'bold' }}>⭐ ALL-TIME PEAK:</span>
-                    <div style={{ color: '#ccc', marginLeft: '6px' }}>• <strong style={{ color: '#fff' }}>Hunter × Hunter</strong> (Chimera Ant arc, peak power system)</div>
-                    <div style={{ color: '#ccc', marginLeft: '6px' }}>• <strong style={{ color: '#fff' }}>Attack on Titan</strong> (Masterclass narrative pacing & Erwin hype)</div>
-                    <div style={{ color: '#ccc', marginLeft: '6px' }}>• <strong style={{ color: '#fff' }}>Cyberpunk: Edgerunners</strong> (Trigger art & emotional damage)</div>
-                  </div>
-                  <div>
-                    <span style={{ color: '#4fc3f7', fontWeight: 'bold' }}>📺 CURRENT WATCHLIST:</span>
-                    <div style={{ color: '#ccc', marginLeft: '6px' }}>• <strong style={{ color: '#fff' }}>Dandadan</strong> (Turbo Granny chaos & kinetic animation)</div>
-                    <div style={{ color: '#ccc', marginLeft: '6px' }}>• <strong style={{ color: '#fff' }}>Bleach: TYBW</strong> (Studio Pierrot cinema-grade Bankai)</div>
-                    <div style={{ color: '#ccc', marginLeft: '6px' }}>• <strong style={{ color: '#fff' }}>Jujutsu Kaisen</strong> (Shibuya incident & Domain expansions)</div>
-                  </div>
-                  <div>
-                    <span style={{ color: '#81c784', fontWeight: 'bold' }}>⏳ PLAN TO WATCH / READING:</span>
-                    <div style={{ color: '#ccc', marginLeft: '6px' }}>• <strong style={{ color: '#fff' }}>Frieren</strong>, <strong style={{ color: '#fff' }}>Vinland Saga S2</strong>, <strong style={{ color: '#fff' }}>Monster</strong></div>
-                  </div>
-                </div>
-              </div>
-
-            </div>
-
-            {/* Play Trivia Arcade call-to-action button */}
-            <button
-              onClick={() => {
-                setShowMangaLounge(false);
-                setShowTrivia(true);
-                setCurrentQuestionIdx(0);
-                setCorrectStreak(0);
-                setTriviaResult(null);
-              }}
-              className="pixel-header"
-              style={{
-                marginTop: '10px',
-                width: '100%',
-                background: 'var(--rpg-highlight)',
-                color: '#000',
-                border: '2px solid #000',
-                padding: '8px',
-                fontSize: '0.75rem',
-                fontWeight: 'bold',
-                cursor: 'pointer',
-                boxShadow: '2px 2px 0 #000'
-              }}
-            >
-              🕹️ PLAY MANGA LORE TRIVIA ARCADE
-            </button>
-
-          </div>
-        </div>
+      {MyStuff && showMyStuff && (
+        <React.Suspense fallback={null}><MyStuff onClose={() => setShowMyStuff(false)} /></React.Suspense>
       )}
 
       {/* 5. 🖥️ PC Projects Monitor Terminal Modal */}
@@ -4623,13 +5284,16 @@ export default function InteractiveAvatar() {
               {/* Right Column: Simulated Live stdout console */}
               <div style={{ display: 'flex', flexDirection: 'column', background: '#000', border: '3px solid #333', padding: '10px', borderRadius: '4px', height: '280px', boxSizing: 'border-box' }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', borderBottom: '1px solid #333', paddingBottom: '4px', marginBottom: '8px', fontSize: '0.52rem', fontFamily: 'monospace', color: '#ff007f' }}>
-                  <span>TERMINAL: stdout</span>
+                  <span>TERMINAL: {pcActiveProject === 'tech' ? 'cat stack.txt' : 'stdout'}</span>
                   <span>STATUS: RUNNING</span>
                 </div>
 
                 {/* CRT Glowing terminal text logs box */}
                 <div style={{ flex: 1, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: '6px', fontFamily: 'monospace', fontSize: '0.92rem', color: '#39ff14', textShadow: '0 0 4px rgba(57,255,20,0.5)', paddingRight: '4px' }}>
-                  {simulatedLogs.map((log, idx) => (
+                  {pcActiveProject === 'tech' && content.tech.map(t => (
+                    <div key={t.id} className="tech-line"><b>{t.title}</b>{t.text}</div>
+                  ))}
+                  {pcActiveProject !== 'tech' && simulatedLogs.map((log, idx) => (
                     <div key={idx} style={{ wordBreak: 'break-all', whiteSpace: 'normal', lineHeight: '1.3' }}>
                       {log}
                     </div>

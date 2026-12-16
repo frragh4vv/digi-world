@@ -1,5 +1,7 @@
 import React, { useState } from 'react';
 import { useGameState } from './GameStateContext';
+import { QuestList, QuestBar } from './QuestLog';
+import { QUESTS, questsDone } from '../quests';
 
 export default function RPGStats() {
   const {
@@ -9,25 +11,25 @@ export default function RPGStats() {
     soccerScore,
     bikingBestLap,
     triviaStreak,
-    equippedBadges
+    progress
   } = useGameState();
 
-  const [activeTab, setActiveTab] = useState('log'); // 'log' | 'records' | 'badges'
+  const [activeTab, setActiveTab] = useState('quests'); // 'quests' | 'log' | 'records'
 
-  // The 8 key interactive room zones matching the reference design
+  // The places everyone should see
   const LANDMARKS = [
-    { id: 'profile', name: 'Command Deck (Raghav)', icon: '💻', zone: 'Center' },
-    { id: 'bouldering', name: 'Bouldering Climbing Wall', icon: '🧗', zone: 'Left Wall' },
-    { id: 'kitchen', name: 'Cyber Bistro Kitchen', icon: '🍳', zone: 'Top' },
-    { id: 'anime', name: 'Manga & Arcade Lounge', icon: '📚', zone: 'Top-Right' },
-    { id: 'trekking', name: 'Trek & Travel Basecamp', icon: '⛺', zone: 'Bottom-Left' },
-    { id: 'bike', name: 'Garage & Motorcycle', icon: '🏍️', zone: 'Bottom-Center' },
-    { id: 'tacticboard', name: 'Soccer Pitch Stadium', icon: '⚽', zone: 'Bottom-Right' },
-    { id: 'bulletin', name: 'Hall of Fame Guestbook', icon: '🖼️', zone: 'Top-Center' },
+    { id: 'profile', name: 'Raghav himself', icon: '🧑‍💻', zone: 'Room' },
+    { id: 'kitchen', name: 'Kitchen', icon: '🍳', zone: 'Room' },
+    { id: 'anime', name: 'Bookshelf & Manga', icon: '📚', zone: 'Room' },
+    { id: 'bulletin', name: 'Guestbook', icon: '🖼️', zone: 'Room' },
+    { id: 'bouldering', name: 'Climbing Boulder', icon: '🧗', zone: 'B-Town' },
+    { id: 'bike', name: 'Red Motorcycle', icon: '🏍️', zone: 'B-Town' },
+    { id: 'tacticboard', name: 'Football Pitch', icon: '⚽', zone: 'B-Town' },
+    { id: 'trekking', name: 'Camp Corner', icon: '⛺', zone: 'B-Town' },
+    { id: 'beach-rocks', name: "Raghav's Rocks", icon: '🪨', zone: 'Sunset Beach' },
   ];
 
   const discoveredCount = LANDMARKS.filter(l => inspectedItems.includes(l.id)).length;
-  const progressPercent = Math.round((discoveredCount / LANDMARKS.length) * 100);
 
   return (
     <div 
@@ -51,30 +53,20 @@ export default function RPGStats() {
           </span>
         </div>
         <p className="pixel-text" style={{ margin: '8px 0 2px 0', fontSize: '1.45rem', color: '#fff' }}>
-          <strong>Explorer:</strong> {playerName || 'Wanderer'}
+          <strong>Explorer:</strong> {playerName || '???'}
         </p>
         <p className="pixel-text" style={{ margin: 0, fontSize: '1.15rem', color: '#a094b8' }}>
-          World Discovery: <strong>{discoveredCount}/{LANDMARKS.length} Zones</strong> ({progressPercent}%)
+          Side quests: <strong>{questsDone(progress)}/{QUESTS.length}</strong> · Landmarks: <strong>{discoveredCount}/{LANDMARKS.length}</strong>
         </p>
-        <div style={{ width: '100%', height: '8px', background: '#0a0812', borderRadius: '999px', marginTop: '6px', overflow: 'hidden', border: '1px solid #4b415e' }}>
-          <div 
-            style={{ 
-              width: `${progressPercent}%`, 
-              height: '100%', 
-              background: 'linear-gradient(90deg, #9de2c8, #ffd166)',
-              borderRadius: '999px',
-              transition: 'width 0.5s ease'
-            }} 
-          />
-        </div>
+        <QuestBar progress={progress} />
       </div>
 
       {/* Tabs */}
       <div style={{ display: 'flex', gap: '4px', marginBottom: '14px', borderBottom: '2px solid #4b415e' }}>
         {[
+          { id: 'quests', label: 'Side quests' },
           { id: 'log', label: 'Landmarks' },
           { id: 'records', label: 'Records' },
-          { id: 'badges', label: 'Badges' },
         ].map(tab => (
           <button
             key={tab.id}
@@ -176,44 +168,9 @@ export default function RPGStats() {
         </div>
       )}
 
-      {/* Tab: [BADGES] Achievements */}
-      {activeTab === 'badges' && (
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '8px' }}>
-          {[
-            { id: 'V5 Climber', icon: '🧗', desc: 'Climb Wall' },
-            { id: 'Manga Lore Master', icon: '🕹️', desc: 'Trivia Champ' },
-            { id: 'Speed Racer', icon: '🚲', desc: 'Bike Lap' },
-            { id: 'Top Scorer', icon: '⚽', desc: 'Score Goal' },
-            { id: 'Trekker', icon: '⛺', desc: 'Read Diary' },
-            { id: 'Chef de Cuisine', icon: '🍳', desc: 'Cook Food' },
-            { id: 'Guestbook Signer', icon: '🖼️', desc: 'Leave Note' },
-            { id: 'Secret Master', icon: '🤫', desc: 'Cheat Code' }
-          ].map(b => {
-            const unlocked = equippedBadges.includes(b.id) || (b.id === 'Secret Master' && konamiUnlocked);
-            return (
-              <div
-                key={b.id}
-                title={b.id}
-                style={{
-                  background: unlocked ? 'rgba(255, 209, 102, 0.12)' : 'rgba(0,0,0,0.3)',
-                  border: unlocked ? '2px solid #ffd166' : '1px dashed #3a3248',
-                  borderRadius: '6px',
-                  padding: '8px 4px',
-                  display: 'flex',
-                  flexDirection: 'column',
-                  alignItems: 'center',
-                  gap: '4px',
-                  opacity: unlocked ? 1 : 0.4
-                }}
-              >
-                <span style={{ fontSize: '1.4rem' }}>{b.icon}</span>
-                <span className="pixel-header" style={{ fontSize: '0.45rem', textAlign: 'center', color: unlocked ? '#ffd166' : '#776c8e', lineHeight: 1.1 }}>
-                  {b.desc}
-                </span>
-              </div>
-            );
-          })}
-        </div>
+      {/* Tab: [QUESTS] Side quests */}
+      {activeTab === 'quests' && (
+        <div className="quest-scroll" style={{ maxHeight: '340px', overflowY: 'auto' }}><QuestList progress={progress} /></div>
       )}
     </div>
   );

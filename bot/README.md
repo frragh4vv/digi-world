@@ -11,6 +11,7 @@ It runs on Cloudflare Workers with KV storage: it's always up, has no cold start
 | `/status` | Pick a preset (football, gaming, trip…), then how long it lasts |
 | `/custom <text> [for 3d\|5h]` | Your own text, e.g. `/custom Exploring forts in Jaipur for 3d` |
 | `/song <title> \| <link>` | "Now playing" on the site (the link is optional) |
+| `/note Watching: Frieren` | Writes a line on the sticky note on the desk. Several lines at once work too; `/note Watching: -` removes one; `/note` alone shows it |
 | `/now` | Shows what the site currently shows |
 | `/clear`, `/clearsong` | Remove the status or the song |
 

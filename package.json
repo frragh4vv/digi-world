@@ -6,14 +6,20 @@
   "scripts": {
     "dev": "vite",
     "build": "vite build",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "db:local": "wrangler d1 migrations apply digi-guestbook --local",
+    "db:remote": "wrangler d1 migrations apply digi-guestbook --remote",
+    "dev:api": "npm run db:local && wrangler dev --port 8791",
+    "deploy": "npm run build && npm run db:remote && wrangler deploy"
   },
   "devDependencies": {
     "@vitejs/plugin-react": "^6.0.2",
-    "vite": "^8.0.12"
+    "vite": "^8.0.12",
+    "wrangler": "^4.173.1"
   },
   "dependencies": {
     "react": "^19.2.6",
-    "react-dom": "^19.2.6"
+    "react-dom": "^19.2.6",
+    "three": "^0.187.0"
   }
 }
