@@ -285,6 +285,24 @@ const actorStyle = (col, row) => ({
 });
 const moveActor = (el, col, row) => { if (el) Object.assign(el.style, actorStyle(col, row)); };
 
+// Raghav's walking, in fixed 33 ms steps. Steps missed on a slow frame are made up
+// on the next one: a plain setInterval starves on a busy phone and he stands still.
+// Returns a function that stops it.
+const STEP_MS = 33;
+const everyStep = (step) => {
+  let last = performance.now(), owed = 0, stopped = false;
+  let frameId;
+  const loop = () => {
+    frameId = requestAnimationFrame(loop);
+    const now = performance.now();
+    owed = Math.min(owed + now - last, 500); // after a long pause: no leap across the room
+    last = now;
+    for (; owed >= STEP_MS && !stopped; owed -= STEP_MS) step();
+  };
+  frameId = requestAnimationFrame(loop);
+  return () => { stopped = true; cancelAnimationFrame(frameId); };
+};
+
 // Climbing QTE holds. Touch screens have no Space key, so skip it there and
 // label holds with the on-screen D-pad / A button the player actually taps.
 const QTE_KEYS = IS_TOUCH ? ['w', 'a', 's', 'd', 'e'] : ['w', 'a', 's', 'd', 'e', 'space'];
@@ -1179,7 +1197,7 @@ export default function InteractiveAvatar() {
   useEffect(() => {
     if (!gameStarted) return;
     let lastDir = 'down';
-    const id = setInterval(() => {
+    return everyStep(() => {
       const s = raghavBrain.current;
       const SPEED = s.current?.hurry ? 0.17 : 0.07; // cells per tick
 
@@ -1301,8 +1319,7 @@ export default function InteractiveAvatar() {
         s.pos = { col: s.pos.col + (dc / dist) * SPEED, row: s.pos.row + (dr / dist) * SPEED };
       }
       moveActor(raghavElRef.current, s.pos.col + 0.5, s.pos.row + 0.5);
-    }, 33);
-    return () => clearInterval(id);
+    });
   }, [gameStarted]);
 
   // Sunset quotes: one for seven seconds, then a little quiet
@@ -1329,11 +1346,11 @@ export default function InteractiveAvatar() {
     let pos = { col: from.col, row: from.row };
     setTownRaghav({ ...pos, dir: 'down', thought: leaving ? null : '🔥 coming!' });
     const SPEED = 0.12;
-    const id = setInterval(() => {
+    const stop = everyStep(() => {
       if (isPausedRef.current) return;
       const next = path[0];
       if (!next) {
-        clearInterval(id);
+        stop();
         if (leaving) { setTownRaghav(null); setCampStory(null); }
         else {
           setTownRaghav({ ...pos, dir: CAMP_SEAT.dir, thought: null });
@@ -1349,8 +1366,8 @@ export default function InteractiveAvatar() {
       if (dist < SPEED) { pos = { col: next.col, row: next.row }; path.shift(); }
       else pos = { col: pos.col + (dc / dist) * SPEED, row: pos.row + (dr / dist) * SPEED };
       setTownRaghav(t => t && { ...t, ...pos, dir });
-    }, 33);
-    return () => clearInterval(id);
+    });
+    return stop;
   }, [campPhase]);
 
   // Keep the collision map in step with the map on screen (a remount or hot
