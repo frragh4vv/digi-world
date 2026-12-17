@@ -20,7 +20,7 @@ export default function GuideCard({ lead, done, touch, onSkip, onOff }) {
       <p className="guide-goal pixel-header" aria-live="polite">
         <span>{lead ? `👉 ${lead.goal}` : '🎓 Tour over'}</span><small>{done}/{STOPS.length}</small>
       </p>
-      <p className="guide-says" key={line}>{lines[line % lines.length]}</p>
+      <p className="guide-says" key={line}><b className="pixel-header">🗣️ YAP</b> {lines[line % lines.length]}</p>
       <div className="guide-btns">
         {lead && <button type="button" className="pixel-header" onClick={press(onSkip)}>SKIP{touch ? '' : ' [N]'}</button>}
         <button type="button" className="pixel-header off" onClick={press(onOff)}>{lead ? 'FALTU GYAAN MAT DE' : 'THEEK HAI'}{touch ? '' : ' [H]'}</button>

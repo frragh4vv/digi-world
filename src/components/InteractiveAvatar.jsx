@@ -827,7 +827,9 @@ export default function InteractiveAvatar() {
   const [guide, setGuide] = useState(readGuide); // { on, skipped }, null until they chose
   const [introOpen, setIntroOpen] = useState(false);
   const touring = gameStarted && !introOpen && Boolean(guide?.on);
-  const stop = touring ? nextStop(progress, guide.skipped, mapId) : null;
+  const stop = touring ? nextStop(progress, guide, mapId) : null;
+  const guideRef = useRef(null);
+  guideRef.current = guide;
   const lead = stop && leadTo(stop, mapId, MAPS, CAT_SPOTS[catSpot]);
   const leadRef = useRef(null);
   leadRef.current = lead;
@@ -1385,11 +1387,11 @@ export default function InteractiveAvatar() {
   const saveGuide = (next) => { setGuide(next); writeGuide(next); };
   // Saying yes in the introduction gets the full welcome speech, one line at a time
   const YAP = [
-    '🎓 [Raghav]: Excellent choice. Follow me, I have so much to tell you.',
-    '🎓 [Raghav]: First, some history. This room was built. Then I moved in. Then the cat moved in and took over.',
-    '🎓 [Raghav]: Second, walking. Left foot, right foot, repeat. You are already doing great.',
-    '🎓 [Raghav]: Third, the card in the corner says where we go next. I will also say it. Many times.',
-    '🎓 [Raghav]: If it ever gets too much, there is a button for that. It will not get too much. Probably.',
+    '🗣️ [Yap]: Excellent choice. Follow me, I have so much to tell you.',
+    '🗣️ [Yap]: First, some history. This room was built. Then I moved in. Then the cat moved in and took over.',
+    '🗣️ [Yap]: Second, walking. Left foot, right foot, repeat. You are already doing great.',
+    '🗣️ [Yap]: Third, the card in the corner says where we go next. I will also say it. Many times.',
+    '🗣️ [Yap]: If it ever gets too much, there is a button for that. It will not get too much. Probably.',
   ];
   const yapTimers = useRef([]);
   const stopYapping = () => { yapTimers.current.forEach(clearTimeout); yapTimers.current = []; };
@@ -1397,8 +1399,8 @@ export default function InteractiveAvatar() {
   const setTour = (on, welcome = false) => {
     stopYapping();
     const over = touring && !stop; // he had nothing left to say anyway
-    const skipped = guide?.skipped || [];
-    saveGuide({ on, skipped: on && !nextStop(progress, skipped, mapId) ? [] : skipped });
+    const left = guide && nextStop(progress, guide, mapId);
+    saveGuide(on && !left ? { on, skipped: [], visited: [], fresh: false } : { skipped: [], visited: [], ...guide, on });
     setIntroOpen(false);
     if (on) {
       setDialogueText(YAP[0]);
@@ -1412,12 +1414,30 @@ export default function InteractiveAvatar() {
       return;
     }
     guideStepRef.current = null;
-    setDialogueText(over ? '🎓 [Raghav]: My work here is done.'
+    setDialogueText(over ? '🗣️ [Yap]: My work here is done.'
       : `😤 [Raghav]: Theek hai, theek hai. Roam free. ${IS_TOUCH ? 'Open the 📜 list' : 'Press H'} when you miss me.`);
     if (mapId === 'room') callRaghav(over ? '🎓 proud of you' : '🤐 okay, okay');
     else if (mapId === 'town' && townRaghav) setCampStory({ phase: 'leaving', line: 0 });
   };
-  const skipLead = () => stop && saveGuide({ ...guide, skipped: [...guide.skipped, ...skipStop(stop, mapId)] });
+  // Skipping a stop: he takes it well, in his own words
+  const skipLead = () => {
+    if (!stop) return;
+    stopYapping();
+    saveGuide({ ...guide, skipped: [...guide.skipped, ...skipStop(stop, mapId)] });
+    setDialogueText(`🗣️ [Yap]: ${lead.skip}`);
+  };
+  // From the top: every stop again, even ones seen before
+  const restartTour = () => {
+    stopYapping();
+    saveGuide({ on: true, skipped: [], visited: [], fresh: true });
+    setDialogueText('🗣️ [Yap]: From the top! I was hoping you would ask.');
+  };
+  // A stop counts on a fresh tour once it is used on it
+  const visit = (id) => {
+    const g = guideRef.current;
+    if (g?.on && g.fresh && !g.visited.includes(id)) saveGuide({ ...g, visited: [...g.visited, id] });
+  };
+  const [introAgain, setIntroAgain] = useState(false);
 
   // Sunset quotes: one for seven seconds, then a little quiet
   useEffect(() => {
@@ -2043,7 +2063,7 @@ export default function InteractiveAvatar() {
           if (near.action && type !== 'cards' && type !== 'takes') activityRef.current = near.id; // he may have a story about it
           const own = near.album && albumEntries(ALBUMS[near.album], getContent()).length > 0;
 
-          if (!near.warp) markSeen(near.id);
+          if (!near.warp) { markSeen(near.id); visit(near.id); }
           if (near.warp) {
             doWarp(near.warp);
             keysPressed.current['e'] = false;
@@ -3723,7 +3743,7 @@ export default function InteractiveAvatar() {
           />
         )}
         {touring && !isModalOpen && !behindCard && (
-          <GuideCard lead={lead} done={stopsDone(progress, guide.skipped)} touch={IS_TOUCH} onSkip={skipLead} onOff={() => setTour(false)} />
+          <GuideCard lead={lead} done={stopsDone(progress, guide)} touch={IS_TOUCH} onSkip={skipLead} onOff={() => setTour(false)} />
         )}
         {!in3D && arrowAt && !isModalOpen && (
           <div className="guide-arrow" style={at(arrowAt.col, arrowAt.row)} aria-hidden="true" />
@@ -3912,7 +3932,7 @@ export default function InteractiveAvatar() {
       <div className={`dialogue-parchment${dialogueText || nearObject ? '' : ' idle'}`}>
         <div className="dialogue-head">
         <span className="pixel-header dialogue-title">
-          {nearObject ? `${nearObject.symbol} ${nearObject.title.toUpperCase()}` : `${MAPS[mapId].icon} ${MAPS[mapId].name}`}
+          {dialogueText.startsWith('🗣️ [Yap]') ? "🗣️ RAGHAV IS YAPPING" : nearObject ? `${nearObject.symbol} ${nearObject.title.toUpperCase()}` : `${MAPS[mapId].icon} ${MAPS[mapId].name}`}
         </span>
         {nearObject && (
           <button
@@ -5342,11 +5362,11 @@ export default function InteractiveAvatar() {
 
       {sheet === 'travel' && <TravelMap onClose={() => setSheet(null)} onWorld={() => quest('world')} />}
       {sheet === 'now' && <NowNote note={note} song={liveSong} onClose={() => setSheet(null)} />}
-      {sheet === 'quests' && <QuestLog onClose={() => setSheet(null)} touring={touring} onTour={setTour} />}
+      {sheet === 'quests' && <QuestLog onClose={() => setSheet(null)} touring={touring} onTour={setTour} onRestartTour={restartTour} onReplayIntro={() => { setIntroAgain(true); setIntroOpen(true); }} />}
       {sheet === 'goto' && <GoTo here={mapId} onClose={() => setSheet(null)} onGo={(warp) => { setSheet(null); doWarp(warp); }} />}
       {sheet === 'trophies' && <Trophies onClose={() => setSheet(null)} />}
 
-      {introOpen && <Intro name={playerName} touch={IS_TOUCH} raghav={raghavColors} frame={previewFrame} onChoose={(on) => setTour(on, true)} />}
+      {introOpen && <Intro name={playerName} touch={IS_TOUCH} raghav={raghavColors} frame={previewFrame} onChoose={(on) => { if (on && introAgain) restartTour(); else setTour(on, true); setIntroAgain(false); setIntroOpen(false); }} />}
       {questDone && (
         <QuestDone
           key={questDone.id}

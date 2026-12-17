@@ -47,7 +47,7 @@ export function QuestList({ progress }) {
   });
 }
 
-export default function QuestLog({ onClose, touring, onTour }) {
+export default function QuestLog({ onClose, touring, onTour, onRestartTour, onReplayIntro }) {
   const { progress } = useGameState();
   const ref = useRef(null);
   useOwnKeys((k) => {
@@ -72,6 +72,10 @@ export default function QuestLog({ onClose, touring, onTour }) {
       <button type="button" className={`sheet-btn pixel-header${touring ? '' : ' on'}`} onClick={() => { onTour(!touring); onClose(); }}>
         {touring ? '🤐 FALTU GYAAN MAT DE (STOP THE TOUR)' : '🎓 RAGHAV, SHOW ME AROUND'}
       </button>
+      <div className="quest-replay">
+        <button type="button" className="sheet-btn pixel-header" onClick={() => { onClose(); onRestartTour(); }}>🔁 SHOW THE TOUR AGAIN</button>
+        <button type="button" className="sheet-btn pixel-header" onClick={() => { onClose(); onReplayIntro(); }}>👋 REPLAY THE INTRO</button>
+      </div>
       <SaveCode />
     </div>
   );

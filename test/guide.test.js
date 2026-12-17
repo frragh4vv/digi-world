@@ -19,22 +19,33 @@ test('every stop leads somewhere from every map, with room for Raghav beside it'
 
 test('the tour covers the map you are on first and ends at the guestbook', () => {
   const progress = {};
-  assert.equal(nextStop(progress, [], 'town').id, 'town-chai');
+  assert.equal(nextStop(progress, { skipped: [] }, 'town').id, 'town-chai');
   const order = [];
   let here = 'room', stop;
-  while ((stop = nextStop(progress, [], here))) { here = stop.map; order.push(stop.id); progress[`seen.${stop.id}`] = 1; }
+  while ((stop = nextStop(progress, { skipped: [] }, here))) { here = stop.map; order.push(stop.id); progress[`seen.${stop.id}`] = 1; }
   assert.deepEqual(order, STOPS.map(s => s.id));
-  assert.equal(stopsDone(progress, []), STOPS.length);
+  assert.equal(stopsDone(progress, { skipped: [] }), STOPS.length);
 });
 
 test('from town the beach comes before going back to the room', () => {
-  assert.equal(nextStop({}, STOPS.filter(s => s.map === 'town').map(s => s.id), 'town').map, 'beach');
+  assert.equal(nextStop({}, { skipped: STOPS.filter(s => s.map === 'town').map(s => s.id) }, 'town').map, 'beach');
 });
 
 test('skipping a walk to another map skips that map', () => {
   const town = STOPS.find(s => s.id === 'town-chai');
   assert.deepEqual(skipStop(town, 'town'), ['town-chai']);
-  assert.equal(nextStop({}, [...STOPS.filter(s => s.map === 'room' && !s.last).map(s => s.id), ...skipStop(town, 'room')], 'room').map, 'beach');
+  assert.equal(nextStop({}, { skipped: [...STOPS.filter(s => s.map === 'room' && !s.last).map(s => s.id), ...skipStop(town, 'room')] }, 'room').map, 'beach');
+});
+
+test('a fresh tour ignores what was seen before it', () => {
+  const progress = Object.fromEntries(STOPS.map(s => [`seen.${s.id}`, 1]));
+  assert.equal(nextStop(progress, { skipped: [] }, 'room'), null);
+  assert.equal(nextStop(progress, { skipped: [], visited: [], fresh: true }, 'room').id, 'cat');
+  assert.equal(nextStop(progress, { skipped: [], visited: ['cat'], fresh: true }, 'room').id, 'takes');
+});
+
+test('every stop and walk has something to say when skipped', () => {
+  for (const stop of STOPS) for (const here of Object.keys(MAPS)) assert.ok(leadTo(stop, here, MAPS, CAT).skip, `${stop.id} from ${here}`);
 });
 
 test('Raghav has something to say about every quest', () => {
