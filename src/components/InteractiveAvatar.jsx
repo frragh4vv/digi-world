@@ -762,6 +762,8 @@ export default function InteractiveAvatar() {
   useEffect(() => {
     if (showVisitorGallery) loadGuestbook();
   }, [showVisitorGallery, loadGuestbook]);
+  // Load once up front so the guestbook button can show how many have signed
+  useEffect(() => { loadGuestbook(); }, [loadGuestbook]);
   const [selectedVisitorReview, setSelectedVisitorReview] = useState(null); // to read a past guest NPC review
 
   const keysPressed = useRef({});
@@ -2442,6 +2444,12 @@ export default function InteractiveAvatar() {
                   // Calculate match result
                   setSoccerPlayerScore(currPlayer => {
                     setSoccerAIScore(currAI => {
+                      // Real Raghav never loses: he nicks a last-second winner
+                      if (SOCCER_DIFFICULTY[soccerDifficulty].unbeatable && currPlayer >= currAI) {
+                        setSoccerResult('DEFEAT');
+                        setDialogueText("⏱️ Raghav scores a last-second winner. Real Raghav does not lose.");
+                        return currPlayer + 1;
+                      }
                       if (currPlayer > currAI) setSoccerResult('VICTORY');
                       else if (currPlayer < currAI) setSoccerResult('DEFEAT');
                       else setSoccerResult('DRAW');
@@ -2569,7 +2577,14 @@ export default function InteractiveAvatar() {
       }
       else if (nextBallC >= 94) {
         // Right Goal (AI Goal Net Y: 35% to 65%)
-        if (nextBallR >= 35 && nextBallR <= 65) {
+        if (nextBallR >= 35 && nextBallR <= 65 && SOCCER_DIFFICULTY[soccerDifficulty].unbeatable) {
+          // Real Raghav clears every shot off the line
+          playSound('thump');
+          setDialogueText("🧤 Raghav clears it off the line. Nobody scores on real Raghav.");
+          bVelCol = -Math.abs(bVelCol) * 1.1 - 1.2;
+          bVelRow = (Math.random() - 0.5) * 1.5;
+          nextBallC = 90;
+        } else if (nextBallR >= 35 && nextBallR <= 65) {
           playSound('stadium');
           setShowGoalFlash(true);
           quest('goals');
@@ -3745,8 +3760,20 @@ export default function InteractiveAvatar() {
         {touring && !isModalOpen && !behindCard && (
           <GuideCard lead={lead} done={stopsDone(progress, guide)} touch={IS_TOUCH} onSkip={skipLead} onOff={() => setTour(false)} />
         )}
+        {!in3D && mapId === 'room' && !isModalOpen && (
+          // Always-on tag over the guestbook stand so visitors can find it
+          <button type="button" className="guestbook-tag pixel-header" style={at(14, 8)} onClick={() => setShowVisitorGallery(true)}>
+            📖 SIGN THE GUESTBOOK
+          </button>
+        )}
         {!in3D && arrowAt && !isModalOpen && (
           <div className="guide-arrow" style={at(arrowAt.col, arrowAt.row)} aria-hidden="true" />
+        )}
+        {!isModalOpen && (
+          <button type="button" className="view-toggle guestbook-open pixel-header" onClick={() => setShowVisitorGallery(true)} aria-label="Open the guestbook">
+            📖 GUESTBOOK
+            <span className="guestbook-open-tip">{guestbookEntries.length ? `${guestbookEntries.length} visitors signed. See who!` : 'See who visited and sign it!'}</span>
+          </button>
         )}
         {MyStuff && !isModalOpen && (
           <button type="button" className="view-toggle my-stuff-open pixel-header" onClick={() => setShowMyStuff(true)}>✏️ MY STUFF</button>

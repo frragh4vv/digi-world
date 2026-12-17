@@ -1414,6 +1414,12 @@ body {
 
 /* Editor for Raghav's own content (dev only) */
 .view-toggle.my-stuff-open { right: auto; left: 8px; }
+.view-toggle.guestbook-open { right: auto; left: 8px; bottom: 44px; border-color: #ffd166; color: #ffd166; animation: guestbook-pulse 2.4s ease-in-out infinite; }
+.view-toggle.guestbook-open:hover, .view-toggle.guestbook-open:focus-visible { background: #ffd166; color: #1a0f0a; }
+.guestbook-open-tip { position: absolute; left: 0; bottom: calc(100% + 6px); white-space: nowrap; padding: 4px 7px; background: #fff8e1; color: #1a0f0a; border: 2px solid #ffd166; border-radius: 4px; font-family: 'VT323', monospace; font-size: 1rem; pointer-events: none; }
+.guestbook-open-tip::after { content: ''; position: absolute; left: 14px; top: 100%; border: 5px solid transparent; border-top-color: #ffd166; }
+@keyframes guestbook-pulse { 0%, 100% { box-shadow: 0 0 0 0 rgba(255, 209, 102, 0.6); } 50% { box-shadow: 0 0 0 5px rgba(255, 209, 102, 0); } }
+@media (prefers-reduced-motion: reduce) { .view-toggle.guestbook-open { animation: none; } }
 .my-stuff { position: fixed; inset: 0; z-index: 9999; display: flex; flex-direction: column; overflow: hidden; background: #f6f1e7; color: #2a1c14; font: 15px/1.45 system-ui, sans-serif; text-align: left; }
 .my-stuff header { display: flex; flex-wrap: wrap; align-items: center; gap: 14px; padding: 12px 20px; border-bottom: 1px solid #d8ccb8; }
 .my-stuff header b { font-size: 18px; }
@@ -1606,6 +1612,7 @@ body {
   .pool { padding: 4px 8px; gap: 3px; }
   .sheet { padding: 5px 8px; gap: 4px; }
   .my-stuff-open { display: none; } /* saving only works on the computer itself */
+  .view-toggle.guestbook-open { bottom: 8px; }
   .sheet-btn { padding: 4px 6px; font-size: 0.45rem; }
   .sheet-top, .sheet-foot { font-size: 0.52rem; }
   .album-page { padding: 8px; gap: 10px; }
@@ -1776,6 +1783,11 @@ body {
 .guide-btns button:hover, .guide-btns button:focus-visible { background: #7a2f1a; color: #fff6dc; }
 .guide-arrow { position: absolute; z-index: 230; width: 0; height: 0; margin: -46px 0 0 -11px; border: 11px solid transparent; border-top: 15px solid #ffd166; border-bottom: 0; filter: drop-shadow(0 2px 0 #000) drop-shadow(0 0 5px rgba(255, 209, 102, 0.8)); pointer-events: none; animation: guide-hop 0.8s ease-in-out infinite alternate; }
 @keyframes guide-hop { to { transform: translateY(-8px); } }
+.guestbook-tag { position: absolute; z-index: 225; transform: translate(-50%, -150%); padding: 3px 6px; white-space: nowrap; background: #fff8e1; color: #1a0f0a; border: 2px solid #ffd166; border-radius: 4px; font-size: 0.5rem; cursor: pointer; box-shadow: 0 2px 0 #000; animation: guestbook-bob 1.4s ease-in-out infinite alternate; }
+.guestbook-tag::after { content: ''; position: absolute; left: 50%; top: 100%; margin-left: -5px; border: 5px solid transparent; border-top-color: #ffd166; }
+.guestbook-tag:hover, .guestbook-tag:focus-visible { background: #ffd166; }
+@keyframes guestbook-bob { to { margin-top: -4px; } }
+@media (prefers-reduced-motion: reduce) { .guestbook-tag { animation: none; } }
 
 .quest-done { z-index: 295; background: radial-gradient(circle at 50% 42%, rgba(74, 42, 14, 0.82), rgba(8, 5, 12, 0.9)); cursor: pointer; animation: anim-fade-in 0.2s; }
 .quest-done-card { position: relative; width: min(100%, 430px); max-height: 100%; overflow-y: auto; box-sizing: border-box; padding: 14px 20px 18px; border: 3px solid #ffd166; border-radius: 6px; background: #24150e; color: #fff6dc; font-family: 'VT323', monospace; text-align: center; cursor: default; animation: anim-pop-in-big 0.42s cubic-bezier(0.34, 1.45, 0.64, 1) both; }
