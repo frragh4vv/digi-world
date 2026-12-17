@@ -1737,3 +1737,79 @@ body {
   .phone-boot.leaving { opacity: 0; }
   .phone-boot.leaving .phone-console { animation: none; }
 }
+
+/* ── First visit, Raghav's tour, quest done screen ── */
+.intro, .quest-done { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; padding: 16px; box-sizing: border-box; container-type: inline-size; overflow: hidden; }
+.intro { z-index: 290; gap: 18px; background: rgba(10, 6, 4, 0.66); }
+.intro-who { flex: none; display: grid; justify-items: center; gap: 8px; font-size: 0.55rem; color: #ffd166; }
+.intro-sprite { width: 112px; height: 112px; }
+.intro-card { position: relative; flex: 0 1 520px; min-width: 0; max-height: 100%; overflow-y: auto; box-sizing: border-box; padding: 18px 20px; border: 3px solid #3a2416; border-radius: 6px; background: #fbeec4; color: #3a2416; font-family: 'VT323', monospace; text-align: left; animation: anim-pop-in 0.22s cubic-bezier(0.22, 1, 0.36, 1) both; }
+.intro-card h2 { margin: 0 0 12px; font-size: 0.85rem; line-height: 1.5; color: #7a2f1a; }
+.intro-body { min-height: 116px; font-size: 1.35rem; line-height: 1.2; }
+.intro-body p { margin: 0 0 10px; }
+.intro-keys { margin: 0; display: grid; gap: 8px; }
+.intro-keys div { display: grid; grid-template-columns: 84px 1fr; align-items: center; gap: 12px; }
+.intro-keys dd { margin: 0; }
+.intro-keys kbd { display: inline-block; padding: 6px 8px; border-radius: 4px; background: #3a2416; color: #ffd166; font-size: 0.55rem; }
+.intro-quests { list-style: none; margin: 0 0 10px; padding: 0; display: grid; gap: 5px; }
+.intro-quests li { display: flex; gap: 8px; padding: 5px 8px; border-radius: 4px; background: rgba(122, 47, 26, 0.12); line-height: 1.05; }
+.intro-quests b { font-size: 1.25rem; }
+.intro-body .intro-quests p { margin: 0; font-size: 1.1rem; }
+.intro-foot { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 10px; }
+.intro-dots { display: flex; gap: 6px; }
+.intro-dots i { width: 7px; height: 7px; background: #d3b988; }
+.intro-dots i.on { background: #7a2f1a; }
+.intro-choices { display: grid; gap: 8px; }
+.intro-choices button { display: grid; gap: 5px; padding: 10px 12px; border: 2px solid #3a2416; border-radius: 4px; background: transparent; color: #3a2416; font: 1.15rem/1 'VT323', monospace; text-align: left; cursor: pointer; }
+.intro-choices b { font-size: 0.65rem; font-weight: normal; }
+.intro-choices button.on, .intro-choices button:focus-visible { background: #3a2416; color: #fff6dc; outline: none; }
+.intro-choices button.on b, .intro-choices button:focus-visible b { color: #ffd166; }
+
+.guide-card { position: absolute; left: 8px; top: 8px; z-index: 239; width: min(37%, 330px); box-sizing: border-box; padding: 8px 10px; border: 2px solid #3a2416; border-radius: 5px; background: rgba(251, 238, 196, 0.95); color: #3a2416; text-align: left; }
+.guide-card p { margin: 0; }
+.guide-goal { display: flex; justify-content: space-between; gap: 8px; font-size: 0.55rem; line-height: 1.5; color: #7a2f1a; }
+.guide-goal small { flex: none; font-size: 0.5rem; color: #8a6a45; }
+.guide-card .guide-says { margin: 4px 0 7px; font: 1.1rem/1.05 'VT323', monospace; animation: anim-fade-in 0.3s; }
+.guide-btns { display: flex; flex-wrap: wrap; gap: 6px; }
+.guide-btns button { padding: 5px 7px; border: 2px solid #3a2416; border-radius: 3px; background: transparent; color: #3a2416; font-size: 0.45rem; cursor: pointer; }
+.guide-btns .off { background: #3a2416; color: #ffd166; }
+.guide-btns button:hover, .guide-btns button:focus-visible { background: #7a2f1a; color: #fff6dc; }
+.guide-arrow { position: absolute; z-index: 230; width: 0; height: 0; margin: -46px 0 0 -11px; border: 11px solid transparent; border-top: 15px solid #ffd166; border-bottom: 0; filter: drop-shadow(0 2px 0 #000) drop-shadow(0 0 5px rgba(255, 209, 102, 0.8)); pointer-events: none; animation: guide-hop 0.8s ease-in-out infinite alternate; }
+@keyframes guide-hop { to { transform: translateY(-8px); } }
+
+.quest-done { z-index: 295; background: radial-gradient(circle at 50% 42%, rgba(74, 42, 14, 0.82), rgba(8, 5, 12, 0.9)); cursor: pointer; animation: anim-fade-in 0.2s; }
+.quest-done-card { position: relative; width: min(100%, 430px); max-height: 100%; overflow-y: auto; box-sizing: border-box; padding: 14px 20px 18px; border: 3px solid #ffd166; border-radius: 6px; background: #24150e; color: #fff6dc; font-family: 'VT323', monospace; text-align: center; cursor: default; animation: anim-pop-in-big 0.42s cubic-bezier(0.34, 1.45, 0.64, 1) both; }
+.quest-done-card p { margin: 0; }
+.quest-done-medal { width: 74px; height: 74px; margin: 0 auto 10px; display: grid; place-items: center; border: 4px solid #a8701f; border-radius: 50%; background: #ffd166; font-size: 2.2rem; animation: medal-in 0.6s 0.15s cubic-bezier(0.34, 1.6, 0.64, 1) both; }
+@keyframes medal-in { from { transform: scale(0) rotate(-200deg); } }
+.quest-done-card .quest-done-head { font-size: 0.55rem; color: #8fe08f; }
+.quest-done-card h2 { margin: 9px 0 10px; font-size: 1rem; line-height: 1.45; color: #ffd166; }
+.quest-done-says { font-size: 1.3rem; line-height: 1.15; }
+.quest-done-says b { font-weight: normal; color: #ffd166; }
+.quest-done-bar { display: flex; gap: 3px; margin: 14px 0 6px; }
+.quest-done-bar i { flex: 1; height: 10px; background: #4a3222; }
+.quest-done-bar i.on { background: #c08a3a; }
+.quest-done-bar i.new { background: #ffd166; animation: bar-new 0.5s 0.6s cubic-bezier(0.34, 1.6, 0.64, 1) both; }
+@keyframes bar-new { from { transform: scaleY(0); } }
+.quest-done-count { font-size: 1.1rem; color: #cbb898; }
+.quest-done-btns { display: flex; justify-content: center; gap: 8px; margin-top: 12px; }
+.quest-done-bits { position: absolute; left: 50%; top: 42%; }
+.quest-done-bits i { position: absolute; width: 9px; height: 9px; opacity: 0; animation: bits-fly 1.5s cubic-bezier(0.1, 0.8, 0.3, 1) both; }
+@keyframes bits-fly { 0% { transform: none; opacity: 1; } 60% { opacity: 1; } 100% { transform: translate(var(--x), calc(var(--y) + 9cqw)) rotate(540deg); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) {
+  .guide-arrow, .quest-done-card, .quest-done-medal, .quest-done-bar i.new, .intro-card { animation: none; }
+  .quest-done-bits { display: none; }
+}
+/* Phones: clear of the SOUND and START pills, and out of the way of the room */
+@media (pointer: coarse) and (max-height: 500px) {
+  .guide-card { position: fixed; top: 8px; left: calc(106px + env(safe-area-inset-left, 0px)); width: 226px; padding: 5px 7px; }
+  .guide-goal, .guide-goal small { font-size: 0.42rem; }
+  .guide-card .guide-says { margin: 2px 0 4px; font-size: 0.95rem; line-height: 0.95; }
+  .guide-btns { flex-wrap: nowrap; }
+  .guide-btns button { padding: 6px; font-size: 0.4rem; white-space: nowrap; }
+  .intro { padding: 8px; gap: 10px; }
+  .intro-sprite { width: 72px; height: 72px; }
+  .intro-card { padding: 12px 14px; }
+  .quest-done { padding: 8px; }
+}
+@media (max-width: 560px) { .intro-who { display: none; } }

@@ -1,5 +1,5 @@
 import React, { createContext, useCallback, useContext, useRef, useState, useEffect } from 'react';
-import { QUESTS, isQuestDone, questsDone } from '../quests';
+import { QUESTS, isQuestDone, questCount, questsDone } from '../quests';
 import { createOnServer, mergeProgress, readSave, saveToServer, writeSave } from '../save';
 
 const GameStateContext = createContext();
@@ -70,7 +70,8 @@ export function GameStateProvider({ children }) {
   }, []);
   const progress = save?.progress || NO_PROGRESS;
 
-  // Counts one step of a quest. If that finished it, returns it with the new total.
+  // Counts one step of a quest. If that got it further, returns the quest with its
+  // new `count`, whether it is `done`, and the `total` of finished quests.
   const bump = useCallback((key) => {
     const s = saveRef.current;
     if (!s) return null;
@@ -78,7 +79,8 @@ export function GameStateProvider({ children }) {
     const quest = QUESTS.find(q => q.id === key.split('.')[0]);
     if (quest && isQuestDone(quest, s.progress)) return null; // done long ago: nothing to store
     setSave({ ...s, progress: next });
-    return quest && isQuestDone(quest, next) ? { ...quest, total: questsDone(next) } : null;
+    if (!quest || questCount(quest, next) === questCount(quest, s.progress)) return null;
+    return { ...quest, count: questCount(quest, next), done: isQuestDone(quest, next), total: questsDone(next) };
   }, [setSave]);
 
   // A place or thing looked at, for the landmarks in the START menu

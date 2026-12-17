@@ -12,7 +12,12 @@ import QuestLog from './QuestLog';
 import GoTo from './GoTo';
 import TitleScreen from './TitleScreen';
 import SaveCode from './SaveCode';
-import { QUESTS, questsDone } from '../quests';
+import QuestDone from './QuestDone';
+import Intro from './Intro';
+import GuideCard from './GuideCard';
+import { QUESTS, questGoal, questsDone } from '../quests';
+import { nextStop, skipStop, stopsDone, leadTo, standBy, readGuide, writeGuide } from '../guide';
+import { getAudioCtx, setMusicOn, setMusicTrack, readSound, writeSound } from '../music';
 import { pandaUrl } from '../panda';
 import { mergeProgress } from '../save';
 import Trophies, { TROPHIES_URL } from './Trophies';
@@ -311,17 +316,7 @@ const qteLabel = (k) => (IS_TOUCH ? QTE_TOUCH_LABELS[k] : k.toUpperCase());
 
 // Web Audio Synth Sound Engine
 let globalAudioEnabled = false;
-let audioCtxInstance = null;
-const getAudioCtx = () => {
-  if (!audioCtxInstance) {
-    const AudioCtx = window.AudioContext || window.webkitAudioContext;
-    if (AudioCtx) audioCtxInstance = new AudioCtx();
-  }
-  if (audioCtxInstance && audioCtxInstance.state === 'suspended') {
-    audioCtxInstance.resume().catch(() => {});
-  }
-  return audioCtxInstance;
-};
+let lastThump = 0;
 
 // One soft synth note (pool table clicks and pots)
 const playNote = (freq, seconds) => {
@@ -348,6 +343,8 @@ const playSound = (type, force = false) => {
     if (!ctx) return;
     
     if (type === 'thump') {
+      if (ctx.currentTime - lastThump < 0.35 && ctx.currentTime >= lastThump) return; // walking against a wall asks every frame
+      lastThump = ctx.currentTime;
       const osc = ctx.createOscillator();
       const gain = ctx.createGain();
       osc.type = 'triangle';
@@ -570,13 +567,20 @@ export default function InteractiveAvatar() {
 
   // Counts a step of a side quest (src/quests.js) and celebrates when it is done
   const quest = (key) => {
-    const done = bump(key);
-    if (!done) return;
+    const q = bump(key);
+    if (!q) return;
+    if (q.done) celebrate(q);
+    else pushToast(`${q.icon} ${q.title}: ${q.count}/${questGoal(q)}`, '#ffd166');
+  };
+  // The done screen (QuestDone.jsx) comes up a moment later, so his last line can be
+  // read, and never over a game or popup: there a toast says it until you are out.
+  const [doneQuests, setDoneQuests] = useState([]);
+  const celebrate = (q) => {
+    if (popupRef.current) pushToast(`📜 Quest done: ${q.title}!`, '#ffd166');
     setTimeout(() => {
-      pushToast(`📜 Side quest done: ${done.title} (${done.total}/${QUESTS.length})`, '#ffd166');
-      if (globalAudioEnabled) playSound('stadium');
-      if (done.total === QUESTS.length) unlockBadge('Legend of B-Town');
-    }, 500);
+      setDoneQuests(list => [...list, q]);
+      if (q.total === QUESTS.length) unlockBadge('Legend of B-Town');
+    }, 1500);
   };
   const progressRef = useRef(progress);
   progressRef.current = progress;
@@ -685,7 +689,7 @@ export default function InteractiveAvatar() {
   const [dialogueText, setDialogueText] = useState("");
   const [displayedText, setDisplayedText] = useState("");
   const [nearObject, setNearObject] = useState(null);
-  const [isAudioEnabled, setIsAudioEnabled] = useState(false);
+  const [isAudioEnabled, setIsAudioEnabled] = useState(readSound);
 
   // 📍 Section discovery popup states (3s show, 10s re-entry cooldown)
   const [activeSectionBanner, setActiveSectionBanner] = useState(null);
@@ -805,7 +809,7 @@ export default function InteractiveAvatar() {
   };
 
   // Coordinated loop references
-  const isAudioEnabledRef = useRef(false);
+  const isAudioEnabledRef = useRef(isAudioEnabled);
   const nearObjectRef = useRef(null);
   const directionRef = useRef('down');
   // Which map the player is on (see MAPS in mapConfig) and the door fade
@@ -819,6 +823,16 @@ export default function InteractiveAvatar() {
   const note = liveNote && liveNote.since >= savedNote.since ? liveNote : savedNote;
   const isNight = useIsNight();
   const raghavAway = liveStatus?.place === 'away' || Boolean(liveStatus?.place?.startsWith('town'));
+  // ── Raghav's tour (../guide.js): where he leads the player next ──────────
+  const [guide, setGuide] = useState(readGuide); // { on, skipped }, null until they chose
+  const [introOpen, setIntroOpen] = useState(false);
+  const touring = gameStarted && !introOpen && Boolean(guide?.on);
+  const stop = touring ? nextStop(progress, guide.skipped, mapId) : null;
+  const lead = stop && leadTo(stop, mapId, MAPS, CAT_SPOTS[catSpot]);
+  const leadRef = useRef(null);
+  leadRef.current = lead;
+  const guideStepRef = useRef(null); // where he waits for the player in the room
+  const townPosRef = useRef(null);   // where he is in town, while he's outside
   const liveStatusRef = useRef(null);
   liveStatusRef.current = liveStatus;
   const liveSongRef = useRef(null);
@@ -833,7 +847,11 @@ export default function InteractiveAvatar() {
   useEffect(() => {
     isAudioEnabledRef.current = isAudioEnabled;
     globalAudioEnabled = isAudioEnabled;
+    setMusicOn(isAudioEnabled);
   }, [isAudioEnabled]);
+  useEffect(() => {
+    setMusicTrack(showFullscreenSoccer || (showFullscreenBiking && bikeSelected) ? 'match' : mapId);
+  }, [mapId, showFullscreenSoccer, showFullscreenBiking, bikeSelected]);
 
   // START menu pause, readable from the soccer / bike race loops and timers
   // (they live in long-running effects, so they can't read state directly)
@@ -1199,7 +1217,7 @@ export default function InteractiveAvatar() {
     let lastDir = 'down';
     return everyStep(() => {
       const s = raghavBrain.current;
-      const SPEED = s.current?.hurry ? 0.17 : 0.07; // cells per tick
+      const SPEED = s.current?.hurry ? 0.17 : s.current?.guide ? 0.12 : 0.07; // cells per tick
 
       const me = playerCoords.current;
       const together = mapIdRef.current === 'room' && !popupRef.current;
@@ -1215,9 +1233,9 @@ export default function InteractiveAvatar() {
       }
 
       if (s.mode === 'acting') {
-        if (Date.now() >= s.actUntil) { s.mode = 'idle'; setRaghavThought(null); }
+        if (Date.now() >= s.actUntil) { s.mode = 'idle'; if (!guideStepRef.current) setRaghavThought(null); }
         // You walk up while he's busy: he looks up and says something
-        else if (together && !s.script.length && gap < 1.9 && s.actUntil - Date.now() > 1500 && Date.now() - noticedAtRef.current > 30000) {
+        else if (together && !guideStepRef.current && !s.script.length && gap < 1.9 && s.actUntil - Date.now() > 1500 && Date.now() - noticedAtRef.current > 30000) {
           noticedAtRef.current = Date.now();
           setRaghavDirection(faceToward({ col: s.pos.col + 0.5, row: s.pos.row + 0.5 }, me));
           setRaghavThought(noticed(moodRef.current));
@@ -1243,6 +1261,7 @@ export default function InteractiveAvatar() {
 
       if (s.mode === 'idle' || s.path.length === 0) {
         const start = { col: Math.round(s.pos.col), row: Math.round(s.pos.row) };
+        if (!s.script.length && guideStepRef.current) s.script.push(guideStepRef.current);
         // Scripted steps (greeting the player, showing them around) come first
         if (s.script.length) {
           const step = s.script.shift();
@@ -1258,7 +1277,7 @@ export default function InteractiveAvatar() {
               .sort((a, b) => Math.hypot(a.col - start.col, a.row - start.row) - Math.hypot(b.col - start.col, b.row - start.row))[0];
           }
           const path = goal && findPath(start, { col: goal.col, row: goal.row });
-          if (!path) return; // can't reach it: skip this step
+          if (!path) { if (step.guide) guideStepRef.current = null; return; } // can't reach it: skip this step
           s.current = step;
           s.path = path;
           s.mode = 'walking';
@@ -1322,6 +1341,84 @@ export default function InteractiveAvatar() {
     });
   }, [gameStarted]);
 
+  // The tour in the room: his brain walks him to the next stop and keeps him there
+  useEffect(() => {
+    const s = raghavBrain.current;
+    const at = lead && mapId === 'room' && !raghavAway && standBy(lead, isRoomTileSolid, s.pos);
+    const wasGuiding = Boolean(guideStepRef.current);
+    guideStepRef.current = at ? { ...at, face: 'player', thought: lead.point, ms: 2500, guide: true } : null;
+    if (!at && !wasGuiding) return;
+    if (s.script.some(step => !step.guide) || (s.current && !s.current.guide)) return; // he finishes what he was saying
+    Object.assign(s, { mode: 'idle', path: [], current: null, script: [] });
+    setRaghavThought(null);
+  }, [lead?.key, mapId, raghavAway]);
+
+  // The tour in town: he walks ahead of the player. (On the beach he is on his rocks.)
+  useEffect(() => {
+    if (mapId !== 'town' || !lead || campStory || liveStatus?.place === 'away') return;
+    const solid = (c, r) => isMapTileSolid('town', c, r);
+    const me = playerCoords.current;
+    let pos = townPosRef.current || standBy({ col: me.col - 0.5, row: me.row - 0.5 }, solid, TOWN_DOOR) || TOWN_DOOR;
+    const from = { col: Math.round(pos.col), row: Math.round(pos.row) };
+    const to = standBy(lead, solid, from);
+    const path = (to && findPath(from, to, solid)) || [];
+    setTownRaghav({ ...pos, dir: 'down', thought: null });
+    const halt = everyStep(() => {
+      if (isPausedRef.current) return;
+      const next = path[0];
+      if (!next) {
+        halt();
+        const p = playerCoords.current;
+        setTownRaghav({ ...pos, dir: faceToward({ col: pos.col + 0.5, row: pos.row + 0.5 }, p), thought: lead.point });
+        return;
+      }
+      const SPEED = 0.12, dc = next.col - pos.col, dr = next.row - pos.row, dist = Math.hypot(dc, dr) || 1;
+      const dir = faceToward(pos, next);
+      if (dist < SPEED) { pos = { col: next.col, row: next.row }; path.shift(); }
+      else pos = { col: pos.col + (dc / dist) * SPEED, row: pos.row + (dr / dist) * SPEED };
+      townPosRef.current = pos;
+      setTownRaghav({ ...pos, dir, thought: null });
+    });
+    return halt;
+  }, [lead?.key, mapId, Boolean(campStory), liveStatus?.place === 'away']);
+
+  const saveGuide = (next) => { setGuide(next); writeGuide(next); };
+  // Saying yes in the introduction gets the full welcome speech, one line at a time
+  const YAP = [
+    '🎓 [Raghav]: Excellent choice. Follow me, I have so much to tell you.',
+    '🎓 [Raghav]: First, some history. This room was built. Then I moved in. Then the cat moved in and took over.',
+    '🎓 [Raghav]: Second, walking. Left foot, right foot, repeat. You are already doing great.',
+    '🎓 [Raghav]: Third, the card in the corner says where we go next. I will also say it. Many times.',
+    '🎓 [Raghav]: If it ever gets too much, there is a button for that. It will not get too much. Probably.',
+  ];
+  const yapTimers = useRef([]);
+  const stopYapping = () => { yapTimers.current.forEach(clearTimeout); yapTimers.current = []; };
+  useEffect(() => stopYapping, []);
+  const setTour = (on, welcome = false) => {
+    stopYapping();
+    const over = touring && !stop; // he had nothing left to say anyway
+    const skipped = guide?.skipped || [];
+    saveGuide({ on, skipped: on && !nextStop(progress, skipped, mapId) ? [] : skipped });
+    setIntroOpen(false);
+    if (on) {
+      setDialogueText(YAP[0]);
+      if (welcome) {
+        let wait = 0;
+        YAP.slice(1).forEach((line, i) => {
+          wait += 1500 + YAP[i].length * 45; // time to read the one before
+          yapTimers.current.push(setTimeout(() => setDialogueText(line), wait));
+        });
+      }
+      return;
+    }
+    guideStepRef.current = null;
+    setDialogueText(over ? '🎓 [Raghav]: My work here is done.'
+      : `😤 [Raghav]: Theek hai, theek hai. Roam free. ${IS_TOUCH ? 'Open the 📜 list' : 'Press H'} when you miss me.`);
+    if (mapId === 'room') callRaghav(over ? '🎓 proud of you' : '🤐 okay, okay');
+    else if (mapId === 'town' && townRaghav) setCampStory({ phase: 'leaving', line: 0 });
+  };
+  const skipLead = () => stop && saveGuide({ ...guide, skipped: [...guide.skipped, ...skipStop(stop, mapId)] });
+
   // Sunset quotes: one for seven seconds, then a little quiet
   useEffect(() => {
     if (!MAPS[mapId].raghav) return;
@@ -1340,7 +1437,9 @@ export default function InteractiveAvatar() {
   useEffect(() => {
     if (campPhase !== 'arriving' && campPhase !== 'leaving') return;
     const leaving = campPhase === 'leaving';
-    const from = leaving ? CAMP_SEAT : TOWN_DOOR;
+    if (leaving && touring) { setCampStory(null); return; } // no going home yet, the tour goes on
+    const was = townPosRef.current; // already outside: on tour, or by the fire
+    const from = was ? { col: Math.round(was.col), row: Math.round(was.row) } : leaving ? CAMP_SEAT : TOWN_DOOR;
     const to = leaving ? TOWN_DOOR : CAMP_SEAT;
     const path = findPath(from, to, (c, r) => isMapTileSolid('town', c, r)) || [];
     let pos = { col: from.col, row: from.row };
@@ -1351,7 +1450,7 @@ export default function InteractiveAvatar() {
       const next = path[0];
       if (!next) {
         stop();
-        if (leaving) { setTownRaghav(null); setCampStory(null); }
+        if (leaving) { setTownRaghav(null); townPosRef.current = null; setCampStory(null); }
         else {
           setTownRaghav({ ...pos, dir: CAMP_SEAT.dir, thought: null });
           setCampStory({ phase: 'telling', line: 0 });
@@ -1365,6 +1464,7 @@ export default function InteractiveAvatar() {
       const dir = faceToward(pos, next);
       if (dist < SPEED) { pos = { col: next.col, row: next.row }; path.shift(); }
       else pos = { col: pos.col + (dc / dist) * SPEED, row: pos.row + (dr / dist) * SPEED };
+      townPosRef.current = pos;
       setTownRaghav(t => t && { ...t, ...pos, dir });
     });
     return stop;
@@ -1387,8 +1487,7 @@ export default function InteractiveAvatar() {
       if (MAIN_LANDMARKS.includes(newest)) {
         const done = MAIN_LANDMARKS.filter(m => inspectedItems.includes(m)).length;
         if (done === MAIN_LANDMARKS.length) {
-          pushToast('🏆 MAIN QUEST COMPLETE — all 5 landmarks explored!', '#ffd166');
-          playSound('stadium');
+          celebrate({ id: 'main', icon: '🏆', title: 'All 5 Landmarks', total: questsDone(progressRef.current) });
           unlockBadge('Overworld Explorer');
         } else {
           pushToast(`📜 Main quest: landmark inspected (${done}/5)`);
@@ -1412,7 +1511,7 @@ export default function InteractiveAvatar() {
   useEffect(() => {
     if (!gameStarted) return;
     const wander = setInterval(() => {
-      if (Math.random() < 0.5) setCatSpot(s => (s + 1) % CAT_SPOTS.length);
+      if (leadRef.current?.id !== 'cat' && Math.random() < 0.5) setCatSpot(s => (s + 1) % CAT_SPOTS.length);
     }, 14000);
     return () => clearInterval(wander);
   }, [gameStarted]);
@@ -1586,7 +1685,9 @@ export default function InteractiveAvatar() {
       const dest = MAPS[warp.to];
       for (const w of dest.warps) new Image().src = MAPS[w.to].background; // so the next door opens at once
       // leaving town mid-story: Raghav goes home too
-      if (campStoryRef.current) { setCampStory(null); setTownRaghav(null); }
+      if (campStoryRef.current) setCampStory(null);
+      setTownRaghav(null);
+      townPosRef.current = null;
       if (warp.to === 'room' && !greetedBackRef.current) {
         greetedBackRef.current = true;
         Object.assign(raghavBrain.current, {
@@ -1664,7 +1765,10 @@ export default function InteractiveAvatar() {
   };
 
   const campSeated = campStory?.phase === 'arriving' || campStory?.phase === 'telling';
-  const isModalOpen = !gameStarted || isPaused || campSeated || showFullscreenSoccer || showFullscreenBiking || dead || showMyStuff || Boolean(album) || Boolean(sheet) || showCarousel || showPool || showVisitorGallery || showKitchen || showTrivia || showMangaLounge || showGuestbookSubmit || showClimbingQTE || showTacticalBlueprints || showPCProjects || Boolean(activeGameStation) || Boolean(selectedGalleryProfile) || Boolean(selectedVisitorReview) || Boolean(activeItemId);
+  const otherPopup = !gameStarted || introOpen || isPaused || campSeated || showFullscreenSoccer || showFullscreenBiking || dead || showMyStuff || Boolean(album) || Boolean(sheet) || showCarousel || showPool || showVisitorGallery || showKitchen || showTrivia || showMangaLounge || showGuestbookSubmit || showClimbingQTE || showTacticalBlueprints || showPCProjects || Boolean(activeGameStation) || Boolean(selectedGalleryProfile) || Boolean(selectedVisitorReview) || Boolean(activeItemId);
+  const questDone = otherPopup ? null : doneQuests[0];
+  const isModalOpen = otherPopup || Boolean(questDone);
+  useEffect(() => { if (questDone) playSound('stadium'); }, [questDone]);
 
   // Closing an activity: Raghav tells one of his own stories about it, if he wrote any
   useEffect(() => {
@@ -1749,11 +1853,14 @@ export default function InteractiveAvatar() {
       if (key === 'v') switchView(!view3D);
       if (key === 'q') setSheet('quests');
       if (key === 't') setSheet('goto');
+      if (key === 'h') setTour(!touring);
+      if (key === 'n') skipLead();
+      if (key === 'm') toggleAudio();
       if (key === 'g' && GRID_ALLOWED) setShowGrid(on => !on);
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [isModalOpen, view3D]);
+  }, [isModalOpen, view3D, guide, lead?.key, isAudioEnabled, Boolean(townRaghav)]);
 
   // Dev-only console hook for testing: __dw.warp({to, toCol, toRow, toDir}), __dw.pos.current
   useEffect(() => {
@@ -2067,7 +2174,7 @@ export default function InteractiveAvatar() {
               setAlbum('treks');
             } else if (!campStoryRef.current) {
               setCampStory({ phase: 'arriving', line: 0 });
-              setDialogueText('⛺ You sit down by the fire… the door of the house opens.');
+              setDialogueText(townPosRef.current ? '⛺ You sit down by the fire. Raghav clears his throat.' : '⛺ You sit down by the fire… the door of the house opens.');
             }
             keysPressed.current['e'] = false;
             keysPressed.current[' '] = false;
@@ -2991,6 +3098,9 @@ export default function InteractiveAvatar() {
     wear(character.look);
 
     setGameStarted(true);
+    // A new character gets the introduction, and so does one that never did a thing
+    const first = !character.progress || (!readGuide() && !questsDone(character.progress));
+    if (first) { setGuide(null); setIntroOpen(true); }
     // Raghav walks over to say hi, then shows where the guestbook is
     const name = character.name;
     let visits = 1;
@@ -3004,18 +3114,16 @@ export default function InteractiveAvatar() {
         : `Hey ${name}! Press A on anything that glows.`;
     Object.assign(raghavBrain.current, {
       mode: 'idle', path: [], current: null,
-      script: [
+      script: first ? [] : [
         { goal: 'player', face: 'player', thought: visits > 1 ? '👋 you again!' : `👋 hey ${name}!`, ms: 4200,
           say: `🧑‍💻 [Raghav]: ${hello}` },
         { col: 13, row: 8, dir: 'right', thought: '📖 sign here!', ms: 4500,
           say: '🧑‍💻 [Raghav]: Sign the guestbook before you go!' },
-      ],
+      ].slice(0, guide?.on ? 1 : 2),
     });
     setTimeout(() => {
       window.focus();
-      pushToast(character.progress
-        ? `🎒 Welcome back, ${name}! ${questsDone(character.progress)}/${QUESTS.length} side quests done`
-        : `🎒 Welcome in, ${name}! ${QUESTS.length} side quests are waiting`);
+      if (!first) pushToast(`🎒 Welcome back, ${name}! ${questsDone(character.progress)}/${QUESTS.length} side quests done`);
     }, 400);
   };
 
@@ -3100,6 +3208,11 @@ export default function InteractiveAvatar() {
   // On the beach he sits on the rocks and lets a quote go by now and then
   const beachRaghav = MAPS[mapId].raghav && { ...MAPS[mapId].raghav, quote: true, thought: sunsetQuote };
 
+  // The arrow over the next stop, until the player stands there. The card steps
+  // aside when the player walks behind it.
+  const arrowAt = lead && nearObject?.id !== lead.id && lead.key !== `door:${nearObject?.warp?.to}` ? lead : null;
+  const behindCard = !in3D && playerCoords.current.col < 8.5 && playerCoords.current.row < 5.9;
+
   const renderNpc = (npc, ref) => (
   <div className="actor" ref={ref} style={actorStyle(npc.col + 0.5, npc.row + 0.5)}>
   <div
@@ -3150,8 +3263,9 @@ export default function InteractiveAvatar() {
   );
 
   const toggleAudio = (e) => {
-    e.stopPropagation();
+    e?.stopPropagation();
     const next = !isAudioEnabled;
+    writeSound(next);
     setIsAudioEnabled(next);
     globalAudioEnabled = next;
     isAudioEnabledRef.current = next;
@@ -3598,6 +3712,7 @@ export default function InteractiveAvatar() {
             npcColors={raghavColors}
             cat={mapId === 'room' ? CAT_SPOTS[catSpot] : null}
             panda={panda || null}
+            goal={arrowAt}
             nearId={nearObject?.id}
             promptBelow={Boolean(nearObject?.promptBelow)}
             prompt={nearObject && `${IS_TOUCH ? '[A]' : '[E]'} ${nearObject.inspectPrompt || 'INSPECT'}`}
@@ -3606,6 +3721,12 @@ export default function InteractiveAvatar() {
             onFail={fail3D}
             onLost={lost3D}
           />
+        )}
+        {touring && !isModalOpen && !behindCard && (
+          <GuideCard lead={lead} done={stopsDone(progress, guide.skipped)} touch={IS_TOUCH} onSkip={skipLead} onOff={() => setTour(false)} />
+        )}
+        {!in3D && arrowAt && !isModalOpen && (
+          <div className="guide-arrow" style={at(arrowAt.col, arrowAt.row)} aria-hidden="true" />
         )}
         {MyStuff && !isModalOpen && (
           <button type="button" className="view-toggle my-stuff-open pixel-header" onClick={() => setShowMyStuff(true)}>✏️ MY STUFF</button>
@@ -5221,9 +5342,19 @@ export default function InteractiveAvatar() {
 
       {sheet === 'travel' && <TravelMap onClose={() => setSheet(null)} onWorld={() => quest('world')} />}
       {sheet === 'now' && <NowNote note={note} song={liveSong} onClose={() => setSheet(null)} />}
-      {sheet === 'quests' && <QuestLog onClose={() => setSheet(null)} />}
+      {sheet === 'quests' && <QuestLog onClose={() => setSheet(null)} touring={touring} onTour={setTour} />}
       {sheet === 'goto' && <GoTo here={mapId} onClose={() => setSheet(null)} onGo={(warp) => { setSheet(null); doWarp(warp); }} />}
       {sheet === 'trophies' && <Trophies onClose={() => setSheet(null)} />}
+
+      {introOpen && <Intro name={playerName} touch={IS_TOUCH} raghav={raghavColors} frame={previewFrame} onChoose={(on) => setTour(on, true)} />}
+      {questDone && (
+        <QuestDone
+          key={questDone.id}
+          done={questDone}
+          onClose={() => setDoneQuests(list => list.slice(1))}
+          onLog={() => { setDoneQuests(list => list.slice(1)); setSheet('quests'); }}
+        />
+      )}
 
       {dead && <GameOver onRespawn={respawn} />}
 

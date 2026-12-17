@@ -421,6 +421,9 @@ function GameConsole() {
                         💻 <strong>Developer Terminal:</strong> Walk right to Raghav's desk to inspect live coding scrapers, portfolios, and blueprints.
                       </p>
                       <p className="pixel-text" style={{ fontSize: '1.25rem', margin: 0, lineHeight: 1.4, color: 'var(--rpg-highlight)' }}>
+                        🎓 <strong>Lost?</strong> Open the 📜 quest list and ask Raghav to show you around. <span className="hint-keyboard">H turns his tour on and off, M does the same for the sound.</span>
+                      </p>
+                      <p className="pixel-text" style={{ fontSize: '1.25rem', margin: 0, lineHeight: 1.4, color: 'var(--rpg-highlight)' }}>
                         🎮 <strong>Secret Konami Code:</strong> Type <code style={{ color: '#ffd166', background: '#000', padding: '2px 6px', border: '1px solid #333' }}>wwssadadba</code> anywhere in the room!
                       </p>
                     </div>

@@ -47,7 +47,7 @@ export function QuestList({ progress }) {
   });
 }
 
-export default function QuestLog({ onClose }) {
+export default function QuestLog({ onClose, touring, onTour }) {
   const { progress } = useGameState();
   const ref = useRef(null);
   useOwnKeys((k) => {
@@ -69,6 +69,9 @@ export default function QuestLog({ onClose }) {
         {done === QUESTS.length && <p className="quest-all">That is everything. You have seen more of my life than some of my friends.</p>}
         <QuestList progress={progress} />
       </div>
+      <button type="button" className={`sheet-btn pixel-header${touring ? '' : ' on'}`} onClick={() => { onTour(!touring); onClose(); }}>
+        {touring ? '🤐 FALTU GYAAN MAT DE (STOP THE TOUR)' : '🎓 RAGHAV, SHOW ME AROUND'}
+      </button>
       <SaveCode />
     </div>
   );

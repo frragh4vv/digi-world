@@ -96,7 +96,7 @@ function makeActor(height) {
 }
 
 export default function World3D({
-  map, playerRef, direction, frame, colors, isRiding, isSmoking, npc, npcBrain, npcFrame, npcColors, cat, panda,
+  map, playerRef, direction, frame, colors, isRiding, isSmoking, npc, npcBrain, npcFrame, npcColors, cat, panda, goal,
   nearId, promptBelow, prompt, isNight, onTap, onFail, onLost,
 }) {
   const boxRef = useRef(null);
@@ -104,7 +104,7 @@ export default function World3D({
   const promptRef = useRef(null), thoughtRef = useRef(null);
   const world = useRef(null);
   const live = useRef({});
-  live.current = { playerRef, npcBrain, npc, cat, panda, nearId, promptBelow, isNight, isRiding, isSmoking, onTap, onFail, onLost };
+  live.current = { playerRef, npcBrain, npc, cat, panda, goal, nearId, promptBelow, isNight, isRiding, isSmoking, onTap, onFail, onLost };
 
   useEffect(() => {
     // A fresh canvas per mount: its graphics context is freed on unmount, because
@@ -195,6 +195,12 @@ export default function World3D({
       scene.add(m);
       return m;
     });
+
+    // Points at the next stop of Raghav's tour, drawn over the furniture
+    const pointer = new THREE.Mesh(new THREE.ConeGeometry(0.26, 0.5, 4), new THREE.MeshBasicMaterial({ color: gold, transparent: true, depthTest: false }));
+    pointer.rotation.x = Math.PI;
+    pointer.renderOrder = 5;
+    scene.add(pointer);
 
     let place = null;
     let alive = true;
@@ -294,6 +300,12 @@ export default function World3D({
         // gone underfoot, so it never covers the character's face
         beam.material.opacity = close * 0.4 * clamp(Math.hypot(col - p.col, row - p.row) - 0.3, 0, 1);
         beam.scale.set(ring.scale.x, 0.2 + close * 1.1, ring.scale.x);
+      }
+      const to = live.current.goal;
+      pointer.visible = Boolean(to);
+      if (to) {
+        pointer.position.set(to.col + 0.5, place.heightAt(to.col + 0.5, to.row + 0.5) + 1.5 + pulse * 0.12, to.row + 0.5);
+        pointer.rotation.y = still ? 0 : now / 700;
       }
       for (const a of arrows) a.position.y = 0.1 + pulse * 0.04;
 

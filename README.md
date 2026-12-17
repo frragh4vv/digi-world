@@ -24,7 +24,9 @@ Think *"about me"* meets *Stardew Valley* meets a Game Boy.
 - **Map on the wall** — a pin per trip with its photos and story, and hollow pins for places still to see.
 - **Sunset beach** — right of town, always golden hour: Raghav on the rocks with a quote for the sun, a bhutta and kacchi kairi stall, a Town Hall made of sand and a ship to abroad that is closed for financial reasons.
 - **The human bits** — a box of random memories, a wall of failure, a jar of hot takes, a live "now" sticky note, and a trophy with the name of everyone who beat Raghav on Real Life.
-- **Side quests** — 22 small ones across the room, the town and the beach, two of them secret, with a counter on screen and a log on `Q`.
+- **Side quests** — 22 small ones across the room, the town and the beach, two of them secret, with a counter on screen, a log on `Q` and a done screen for each.
+- **Raghav's tour** — new visitors get a short introduction, then Raghav walks them from thing to thing explaining all of it. "Faltu gyaan mat de" (or `H`) turns him off. Stops and lines live in `src/guide.js`.
+- **Music** — a tune per place, played live with Web Audio (`src/music.js`). On by default; `M` or the SOUND button mutes it.
 - **Saved characters** — no email or password. This browser remembers you, and signing the guestbook gives a save code that brings your character and quests back on any device.
 - **Go to** — a travel menu straight to the room, B-Town or the beach, in 2D and 3D.
 - **Raghav himself** — keeps Indian hours, notices you, pets the cat, remembers returning visitors, and chats using what he wrote in MY STUFF.
