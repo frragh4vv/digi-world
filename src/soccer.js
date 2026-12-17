@@ -4,12 +4,11 @@
 //   think:   frames between decisions, spread: how wide his shots go
 //   miskick: share of scuffed kicks, power: how hard he shoots
 //   smart:   runs to where the ball will be and shoots away from the player
-//   unbeatable: your shots get cleared off his line and he always wins at full time
 export const SOCCER_LEVELS = ['casual', 'competitive', 'real'];
 export const SOCCER_DIFFICULTY = {
   casual:      { label: 'CASUAL',      speed: 0.22, think: 44, spread: 65, miskick: 0.35, power: 0.56 },
   competitive: { label: 'COMPETITIVE', speed: 0.42, think: 14, spread: 40, miskick: 0.12, power: 1.3 },
-  real:        { label: 'REAL LIFE RAGHAV', speed: 0.58, think: 1,  spread: 6,  miskick: 0,    power: 2.1, smart: true, unbeatable: true },
+  real:        { label: 'REAL LIFE RAGHAV', speed: 0.58, think: 1,  spread: 6,  miskick: 0,    power: 2.1, smart: true },
 };
 const FRICTION = 0.915; // what the ball keeps of its speed each frame
 

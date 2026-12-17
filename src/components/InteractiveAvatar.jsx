@@ -2444,12 +2444,6 @@ export default function InteractiveAvatar() {
                   // Calculate match result
                   setSoccerPlayerScore(currPlayer => {
                     setSoccerAIScore(currAI => {
-                      // Real Raghav never loses: he nicks a last-second winner
-                      if (SOCCER_DIFFICULTY[soccerDifficulty].unbeatable && currPlayer >= currAI) {
-                        setSoccerResult('DEFEAT');
-                        setDialogueText("⏱️ Raghav scores a last-second winner. Real Raghav does not lose.");
-                        return currPlayer + 1;
-                      }
                       if (currPlayer > currAI) setSoccerResult('VICTORY');
                       else if (currPlayer < currAI) setSoccerResult('DEFEAT');
                       else setSoccerResult('DRAW');
@@ -2577,14 +2571,7 @@ export default function InteractiveAvatar() {
       }
       else if (nextBallC >= 94) {
         // Right Goal (AI Goal Net Y: 35% to 65%)
-        if (nextBallR >= 35 && nextBallR <= 65 && SOCCER_DIFFICULTY[soccerDifficulty].unbeatable) {
-          // Real Raghav clears every shot off the line
-          playSound('thump');
-          setDialogueText("🧤 Raghav clears it off the line. Nobody scores on real Raghav.");
-          bVelCol = -Math.abs(bVelCol) * 1.1 - 1.2;
-          bVelRow = (Math.random() - 0.5) * 1.5;
-          nextBallC = 90;
-        } else if (nextBallR >= 35 && nextBallR <= 65) {
+        if (nextBallR >= 35 && nextBallR <= 65) {
           playSound('stadium');
           setShowGoalFlash(true);
           quest('goals');
